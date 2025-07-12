@@ -13,6 +13,7 @@ import { CreateTicketDialog } from '@/components/create-ticket-dialog';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { Query } from '@/lib/types';
 import { Sidebar } from '@/components/sidebar';
+import { TicketFinderTab } from '@/components/ticket-finder-tab';
 
 export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
@@ -66,12 +67,13 @@ export default function Home() {
             <div className="mx-auto max-w-4xl">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-2xl">Jira Query Converter</CardTitle>
+                  <CardTitle className="text-2xl">Jira Tools</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <Tabs defaultValue="converter" className="w-full">
-                    <TabsList className="grid w-full grid-cols-3">
+                    <TabsList className="grid w-full grid-cols-4">
                       <TabsTrigger value="converter">Converter</TabsTrigger>
+                      <TabsTrigger value="finder">Ticket Finder</TabsTrigger>
                       <TabsTrigger value="favorites">Favorites</TabsTrigger>
                       <TabsTrigger value="history">History</TabsTrigger>
                     </TabsList>
@@ -82,6 +84,13 @@ export default function Home() {
                         onNewQuery={addQueryToHistory}
                         onToggleFavorite={toggleFavorite}
                         favorites={favorites}
+                      />
+                    </TabsContent>
+                    <TabsContent value="finder">
+                      <TicketFinderTab 
+                        jiraUrl={jiraUrl}
+                        jiraEmail={jiraEmail}
+                        jiraApiToken={jiraApiToken}
                       />
                     </TabsContent>
                     <TabsContent value="favorites">
