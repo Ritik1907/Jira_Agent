@@ -207,16 +207,6 @@ export function JqlConverterTab({ jiraUrl, onJiraUrlChange, onNewQuery, onToggle
           )}
         </div>
       )}
-
-      <div className="space-y-2">
-          <Label htmlFor="jira-url">Jira Base URL</Label>
-          <Input
-              id="jira-url"
-              placeholder="https://your-company.atlassian.net"
-              value={jiraUrl}
-              onChange={(e) => onJiraUrlChange(e.target.value)}
-          />
-      </div>
     </div>
   );
 }

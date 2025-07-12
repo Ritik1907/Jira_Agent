@@ -11,15 +11,18 @@ import { HistoryTab } from '@/components/history-tab';
 import { CreateTicketDialog } from '@/components/create-ticket-dialog';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { Query } from '@/lib/types';
+import { Sidebar } from '@/components/sidebar';
 
 export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', '');
+  const [jiraEmail, setJiraEmail] = useLocalStorage('jiraEmail', '');
+  const [jiraApiToken, setJiraApiToken] = useLocalStorage('jiraApiToken', '');
   const [history, setHistory] = useLocalStorage<Query[]>('jqlHistory', []);
   const [favorites, setFavorites] = useLocalStorage<Query[]>('jqlFavorites', []);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   const addQueryToHistory = (query: Query) => {
-    setHistory(prev => [query, ...prev].slice(0, 2));
+    setHistory(prev => [query, ...prev].slice(0, 20));
   };
 
   const toggleFavorite = (query: Query) => {
@@ -34,65 +37,75 @@ export default function Home() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-background font-body">
-      <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur-sm">
-        <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6">
-          <div className="flex items-center gap-2">
-            <Bot className="h-7 w-7 text-primary" />
-            <h1 className="text-xl font-bold tracking-tight">JQL Agent</h1>
-          </div>
-          <Button onClick={() => setIsDialogOpen(true)}>
-            <Ticket className="mr-2" />
-            Create Jira Ticket
-          </Button>
-        </div>
-      </header>
-
-      <main className="flex-1">
-        <div className="container mx-auto px-4 py-8 md:px-6 md:py-12">
-          <div className="mx-auto max-w-4xl">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-2xl">Jira Query Converter</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Tabs defaultValue="converter" className="w-full">
-                  <TabsList className="grid w-full grid-cols-3">
-                    <TabsTrigger value="converter">Converter</TabsTrigger>
-                    <TabsTrigger value="favorites">Favorites</TabsTrigger>
-                    <TabsTrigger value="history">History</TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="converter">
-                    <JqlConverterTab
-                      jiraUrl={jiraUrl}
-                      onJiraUrlChange={setJiraUrl}
-                      onNewQuery={addQueryToHistory}
-                      onToggleFavorite={toggleFavorite}
-                      favorites={favorites}
-                    />
-                  </TabsContent>
-                  <TabsContent value="favorites">
-                    <FavoritesTab 
-                      favorites={favorites} 
-                      onToggleFavorite={toggleFavorite} 
-                    />
-                  </TabsContent>
-                  <TabsContent value="history">
-                    <HistoryTab history={history} />
-                  </TabsContent>
-                </Tabs>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </main>
-
-      <CreateTicketDialog
-        isOpen={isDialogOpen}
-        setIsOpen={setIsDialogOpen}
+    <div className="flex min-h-screen bg-background font-body">
+      <Sidebar
         jiraUrl={jiraUrl}
-        onJiraUrlChange={setJiraUrl}
+        setJiraUrl={setJiraUrl}
+        jiraEmail={jiraEmail}
+        setJiraEmail={setJiraEmail}
+        jiraApiToken={jiraApiToken}
+        setJiraApiToken={setJiraApiToken}
       />
+      <div className="flex flex-1 flex-col">
+        <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur-sm">
+          <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6">
+            <div className="flex items-center gap-2">
+              <Bot className="h-7 w-7 text-primary" />
+              <h1 className="text-xl font-bold tracking-tight">JQL Agent</h1>
+            </div>
+            <Button onClick={() => setIsDialogOpen(true)}>
+              <Ticket className="mr-2" />
+              Create Jira Ticket
+            </Button>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-y-auto">
+          <div className="container mx-auto px-4 py-8 md:px-6 md:py-12">
+            <div className="mx-auto max-w-4xl">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-2xl">Jira Query Converter</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Tabs defaultValue="converter" className="w-full">
+                    <TabsList className="grid w-full grid-cols-3">
+                      <TabsTrigger value="converter">Converter</TabsTrigger>
+                      <TabsTrigger value="favorites">Favorites</TabsTrigger>
+                      <TabsTrigger value="history">History</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="converter">
+                      <JqlConverterTab
+                        jiraUrl={jiraUrl}
+                        onJiraUrlChange={setJiraUrl}
+                        onNewQuery={addQueryToHistory}
+                        onToggleFavorite={toggleFavorite}
+                        favorites={favorites}
+                      />
+                    </TabsContent>
+                    <TabsContent value="favorites">
+                      <FavoritesTab
+                        favorites={favorites}
+                        onToggleFavorite={toggleFavorite}
+                      />
+                    </TabsContent>
+                    <TabsContent value="history">
+                      <HistoryTab history={history} />
+                    </TabsContent>
+                  </Tabs>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </main>
+
+        <CreateTicketDialog
+          isOpen={isDialogOpen}
+          setIsOpen={setIsDialogOpen}
+          jiraUrl={jiraUrl}
+          onJiraUrlChange={setJiraUrl}
+        />
+      </div>
     </div>
   );
 }
