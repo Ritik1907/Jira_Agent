@@ -13,6 +13,7 @@ import type { JiraIssue, Query } from '@/lib/types';
 import { Copy, ExternalLink, Mic, Send, Star, Loader2 } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import { JqlSyntaxHighlighter } from './jql-syntax-highlighter';
+import { IssuesTab } from './issues-tab';
 
 interface JqlConverterTabProps {
   jiraUrl: string;
@@ -21,15 +22,15 @@ interface JqlConverterTabProps {
   onNewQuery: (query: Query) => void;
   onToggleFavorite: (query: Query) => void;
   favorites: Query[];
-  onIssuesFound: (issues: JiraIssue[]) => void;
 }
 
-export function JqlConverterTab({ jiraUrl, jiraEmail, jiraApiToken, onNewQuery, onToggleFavorite, favorites, onIssuesFound }: JqlConverterTabProps) {
+export function JqlConverterTab({ jiraUrl, jiraEmail, jiraApiToken, onNewQuery, onToggleFavorite, favorites }: JqlConverterTabProps) {
   const [englishQuery, setEnglishQuery] = useState('');
   const [jqlQuery, setJqlQuery] = useState('');
   const [currentQueryId, setCurrentQueryId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [foundIssues, setFoundIssues] = useState<JiraIssue[]>([]);
   const { toast } = useToast();
   const recognitionRef = useRef<any>(null);
 
@@ -86,7 +87,7 @@ export function JqlConverterTab({ jiraUrl, jiraEmail, jiraApiToken, onNewQuery, 
 
     setIsLoading(true);
     setJqlQuery('');
-    onIssuesFound([]);
+    setFoundIssues([]);
     
     try {
       const result = await englishToJqlConversion({ englishQuery });
@@ -115,7 +116,7 @@ export function JqlConverterTab({ jiraUrl, jiraEmail, jiraApiToken, onNewQuery, 
           variant: 'destructive',
         });
       } else {
-        onIssuesFound(issuesResult);
+        setFoundIssues(issuesResult);
         toast({
             title: 'Success!',
             description: `Found ${issuesResult.length} issues matching your query.`,
@@ -234,6 +235,20 @@ export function JqlConverterTab({ jiraUrl, jiraEmail, jiraApiToken, onNewQuery, 
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {(isLoading || foundIssues.length > 0) && (
+        <div className="space-y-4 rounded-md border p-4">
+            <Label>Found Issues ({foundIssues.length})</Label>
+            {isLoading && foundIssues.length === 0 ? (
+                 <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/30 bg-muted/50 p-12 text-center h-[400px]">
+                    <Loader2 className="mx-auto h-12 w-12 text-muted-foreground animate-spin" />
+                    <h3 className="mt-4 text-lg font-semibold text-foreground">Searching Jira...</h3>
+                 </div>
+            ) : (
+                <IssuesTab issues={foundIssues} jiraUrl={jiraUrl} />
+            )}
         </div>
       )}
     </div>
