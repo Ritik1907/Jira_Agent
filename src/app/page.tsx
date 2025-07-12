@@ -9,9 +9,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { JqlConverterTab } from '@/components/jql-converter-tab';
 import { FavoritesTab } from '@/components/favorites-tab';
 import { HistoryTab } from '@/components/history-tab';
+import { IssuesTab } from '@/components/issues-tab';
 import { CreateTicketDialog } from '@/components/create-ticket-dialog';
 import { useLocalStorage } from '@/hooks/use-local-storage';
-import type { Query } from '@/lib/types';
+import type { JiraIssue, Query } from '@/lib/types';
 import { Sidebar } from '@/components/sidebar';
 
 export default function Home() {
@@ -21,6 +22,8 @@ export default function Home() {
   const [history, setHistory] = useLocalStorage<Query[]>('jqlHistory', []);
   const [favorites, setFavorites] = useLocalStorage<Query[]>('jqlFavorites', []);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [foundIssues, setFoundIssues] = useState<JiraIssue[]>([]);
+  const [activeTab, setActiveTab] = useState('converter');
 
   const addQueryToHistory = (query: Query) => {
     setHistory(prev => [query, ...prev].slice(0, 20));
@@ -35,6 +38,11 @@ export default function Home() {
         return [query, ...prev];
       }
     });
+  };
+  
+  const handleIssuesFound = (issues: JiraIssue[]) => {
+    setFoundIssues(issues);
+    setActiveTab('issues');
   };
 
   return (
@@ -69,20 +77,26 @@ export default function Home() {
                   <CardTitle className="text-2xl">Jira Tools</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <Tabs defaultValue="converter" className="w-full">
-                    <TabsList className="grid w-full grid-cols-3">
+                  <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+                    <TabsList className="grid w-full grid-cols-4">
                       <TabsTrigger value="converter">Converter</TabsTrigger>
+                      <TabsTrigger value="issues">Issues ({foundIssues.length})</TabsTrigger>
                       <TabsTrigger value="favorites">Favorites</TabsTrigger>
                       <TabsTrigger value="history">History</TabsTrigger>
                     </TabsList>
                     <TabsContent value="converter">
                       <JqlConverterTab
                         jiraUrl={jiraUrl}
-                        onJiraUrlChange={setJiraUrl}
+                        jiraEmail={jiraEmail}
+                        jiraApiToken={jiraApiToken}
                         onNewQuery={addQueryToHistory}
                         onToggleFavorite={toggleFavorite}
                         favorites={favorites}
+                        onIssuesFound={handleIssuesFound}
                       />
+                    </TabsContent>
+                    <TabsContent value="issues">
+                      <IssuesTab issues={foundIssues} jiraUrl={jiraUrl} />
                     </TabsContent>
                     <TabsContent value="favorites">
                       <FavoritesTab

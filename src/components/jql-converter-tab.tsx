@@ -8,20 +8,23 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import type { Query } from '@/lib/types';
+import { searchJira } from '@/lib/actions';
+import type { JiraIssue, Query } from '@/lib/types';
 import { Copy, ExternalLink, Mic, Send, Star, Loader2 } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import { JqlSyntaxHighlighter } from './jql-syntax-highlighter';
 
 interface JqlConverterTabProps {
   jiraUrl: string;
-  onJiraUrlChange: (url: string) => void;
+  jiraEmail: string;
+  jiraApiToken: string;
   onNewQuery: (query: Query) => void;
   onToggleFavorite: (query: Query) => void;
   favorites: Query[];
+  onIssuesFound: (issues: JiraIssue[]) => void;
 }
 
-export function JqlConverterTab({ jiraUrl, onJiraUrlChange, onNewQuery, onToggleFavorite, favorites }: JqlConverterTabProps) {
+export function JqlConverterTab({ jiraUrl, jiraEmail, jiraApiToken, onNewQuery, onToggleFavorite, favorites, onIssuesFound }: JqlConverterTabProps) {
   const [englishQuery, setEnglishQuery] = useState('');
   const [jqlQuery, setJqlQuery] = useState('');
   const [currentQueryId, setCurrentQueryId] = useState<string | null>(null);
@@ -83,21 +86,47 @@ export function JqlConverterTab({ jiraUrl, onJiraUrlChange, onNewQuery, onToggle
 
     setIsLoading(true);
     setJqlQuery('');
+    onIssuesFound([]);
+    
     try {
       const result = await englishToJqlConversion({ englishQuery });
-      setJqlQuery(result.jqlQuery);
+      const newJqlQuery = result.jqlQuery;
+      setJqlQuery(newJqlQuery);
+      
       const newQueryObject = {
         id: new Date().toISOString(),
         english: englishQuery,
-        jql: result.jqlQuery,
+        jql: newJqlQuery,
       };
       setCurrentQueryId(newQueryObject.id);
       onNewQuery(newQueryObject);
+
+      const issuesResult = await searchJira({
+        jql: newJqlQuery,
+        jiraUrl,
+        jiraEmail,
+        jiraApiToken,
+      });
+
+      if ('error' in issuesResult) {
+        toast({
+          title: 'Jira Search Failed',
+          description: issuesResult.error,
+          variant: 'destructive',
+        });
+      } else {
+        onIssuesFound(issuesResult);
+        toast({
+            title: 'Success!',
+            description: `Found ${issuesResult.length} issues matching your query.`,
+        });
+      }
+
     } catch (error) {
       console.error(error);
       toast({
-        title: 'Conversion Failed',
-        description: 'Could not convert your query. Please try again.',
+        title: 'An error occurred',
+        description: 'Could not process your request. Please try again.',
         variant: 'destructive',
       });
     } finally {
@@ -167,10 +196,10 @@ export function JqlConverterTab({ jiraUrl, onJiraUrlChange, onNewQuery, onToggle
           {isLoading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Converting...
+              Converting & Searching...
             </>
           ) : (
-            'Convert to JQL'
+            'Convert to JQL & Search'
           )}
         </Button>
       </form>
@@ -178,7 +207,7 @@ export function JqlConverterTab({ jiraUrl, onJiraUrlChange, onNewQuery, onToggle
       {(isLoading || jqlQuery) && (
         <div className="space-y-4 rounded-md border p-4">
           <Label htmlFor="jql-query">Generated JQL</Label>
-          {isLoading ? (
+          {isLoading && !jqlQuery ? (
             <div className="space-y-2">
               <Skeleton className="h-24 w-full" />
               <div className="flex justify-end gap-2">
