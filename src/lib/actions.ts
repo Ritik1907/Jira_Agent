@@ -10,6 +10,19 @@ interface SearchJiraParams {
   jiraApiToken: string;
 }
 
+interface BulkUpdateParams {
+    issueKeys: string[];
+    targetStatus: string;
+    jiraUrl: string;
+    jiraEmail: string;
+    jiraApiToken: string;
+}
+
+interface Transition {
+    id: string;
+    name: string;
+}
+
 export async function searchJira(params: SearchJiraParams): Promise<JiraIssue[] | { error: string }> {
   const { jql, jiraUrl, jiraEmail, jiraApiToken } = params;
 
@@ -61,4 +74,73 @@ export async function searchJira(params: SearchJiraParams): Promise<JiraIssue[] 
     }
     return { error: 'An unknown error occurred while fetching from Jira.' };
   }
+}
+
+
+export async function bulkUpdateJiraIssues(params: BulkUpdateParams): Promise<{ successCount: number; errors: {key: string, error: string}[] }> {
+    const { issueKeys, targetStatus, jiraUrl, jiraEmail, jiraApiToken } = params;
+
+    if (!jiraUrl || !jiraEmail || !jiraApiToken) {
+        return { successCount: 0, errors: issueKeys.map(key => ({ key, error: "Jira configuration is missing." })) };
+    }
+
+    const headers = new Headers();
+    headers.append('Content-Type', 'application/json');
+    headers.append('Accept', 'application/json');
+    headers.append(
+        'Authorization',
+        `Basic ${Buffer.from(`${jiraEmail}:${jiraApiToken}`).toString('base64')}`
+    );
+
+    let successCount = 0;
+    const errors: {key: string, error: string}[] = [];
+
+    for (const issueKey of issueKeys) {
+        try {
+            // 1. Get available transitions for the issue
+            const getTransitionsUrl = new URL(`/rest/api/3/issue/${issueKey}/transitions`, jiraUrl).toString();
+            const transitionsResponse = await fetch(getTransitionsUrl, { headers });
+
+            if (!transitionsResponse.ok) {
+                const errorText = await transitionsResponse.text();
+                errors.push({ key: issueKey, error: `Could not fetch transitions: ${errorText}` });
+                continue;
+            }
+            
+            const { transitions } = await transitionsResponse.json() as { transitions: Transition[] };
+            
+            // 2. Find the transition ID for the target status
+            const targetTransition = transitions.find(t => t.name.toLowerCase() === targetStatus.toLowerCase());
+
+            if (!targetTransition) {
+                errors.push({ key: issueKey, error: `Status "${targetStatus}" is not an available transition.` });
+                continue;
+            }
+
+            // 3. Perform the transition
+            const postTransitionUrl = new URL(`/rest/api/3/issue/${issueKey}/transitions`, jiraUrl).toString();
+            const transitionResponse = await fetch(postTransitionUrl, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    transition: {
+                        id: targetTransition.id
+                    }
+                })
+            });
+
+            if (transitionResponse.ok) {
+                successCount++;
+            } else {
+                const errorText = await transitionResponse.text();
+                errors.push({ key: issueKey, error: `Failed to transition: ${errorText}` });
+            }
+
+        } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : "An unknown error occurred";
+            errors.push({ key: issueKey, error: errorMessage });
+        }
+    }
+
+    return { successCount, errors };
 }

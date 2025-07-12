@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { searchJira } from '@/lib/actions';
+import { searchJira, bulkUpdateJiraIssues } from '@/lib/actions';
 import type { JiraIssue } from '@/lib/types';
 import { Bot, FileWarning, Loader2, Send } from 'lucide-react';
 import React, { useState } from 'react';
@@ -17,6 +17,7 @@ import { IssuesTab } from './issues-tab';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
+import { Progress } from './ui/progress';
 
 interface BulkActionsTabProps {
   jiraUrl: string;
@@ -30,20 +31,31 @@ interface ActionPlan {
     reasoning: string;
 }
 
+type UpdateState = 'idle' | 'in-progress' | 'success' | 'error';
+
 export function BulkActionsTab({ jiraUrl, jiraEmail, jiraApiToken }: BulkActionsTabProps) {
   const [command, setCommand] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [actionPlan, setActionPlan] = useState<ActionPlan | null>(null);
   const [foundIssues, setFoundIssues] = useState<JiraIssue[]>([]);
+  
+  const [updateState, setUpdateState] = useState<UpdateState>('idle');
+  const [updateProgress, setUpdateProgress] = useState(0);
+  const [updateErrors, setUpdateErrors] = useState<{key: string, error: string}[]>([]);
+
+
   const { toast } = useToast();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleGeneratePlan = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!command.trim()) return;
 
     setIsLoading(true);
     setActionPlan(null);
     setFoundIssues([]);
+    setUpdateState('idle');
+    setUpdateErrors([]);
+    setUpdateProgress(0);
 
     try {
       const plan = await createBulkActionPlan({ command });
@@ -82,9 +94,58 @@ export function BulkActionsTab({ jiraUrl, jiraEmail, jiraApiToken }: BulkActions
     }
   };
 
+  const handleExecuteUpdate = async () => {
+    if (!actionPlan || foundIssues.length === 0) return;
+
+    setUpdateState('in-progress');
+    setUpdateErrors([]);
+    setUpdateProgress(0);
+
+    const issueKeys = foundIssues.map(i => i.key);
+    const total = issueKeys.length;
+
+    // We can't use the result of bulkUpdateJiraIssues to show progress
+    // so we'll simulate it. This is not ideal but good for UX.
+    const progressInterval = setInterval(() => {
+        setUpdateProgress(prev => Math.min(prev + 100/total, 95));
+    }, 500);
+
+    const result = await bulkUpdateJiraIssues({
+        issueKeys,
+        targetStatus: actionPlan.targetStatus,
+        jiraUrl,
+        jiraEmail,
+        jiraApiToken,
+    });
+
+    clearInterval(progressInterval);
+    setUpdateProgress(100);
+
+    if(result.errors.length > 0) {
+        setUpdateState('error');
+        setUpdateErrors(result.errors);
+        toast({
+            title: 'Bulk Update Finished with Errors',
+            description: `${result.successCount} issues updated. ${result.errors.length} failed.`,
+            variant: 'destructive',
+        });
+    } else {
+        setUpdateState('success');
+        toast({
+            title: 'Bulk Update Successful!',
+            description: `Successfully updated ${result.successCount} issues.`,
+        });
+        // Refresh issues list
+        const refreshedIssues = await searchJira({ jql: actionPlan.jql, jiraUrl, jiraEmail, jiraApiToken });
+        if (!('error' in refreshedIssues)) {
+            setFoundIssues(refreshedIssues);
+        }
+    }
+  };
+
   return (
     <div className="space-y-6 pt-4">
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleGeneratePlan} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="bulk-command">Your command in plain English</Label>
           <div className="relative">
@@ -95,18 +156,19 @@ export function BulkActionsTab({ jiraUrl, jiraEmail, jiraApiToken }: BulkActions
               onChange={(e) => setCommand(e.target.value)}
               className="pr-12"
               rows={3}
+              disabled={isLoading || updateState === 'in-progress'}
             />
             <Button
               type="submit"
               size="icon"
               className="absolute right-2 top-1/2 -translate-y-1/2"
-              disabled={isLoading}
+              disabled={isLoading || updateState === 'in-progress'}
             >
               <Send className="h-5 w-5" />
             </Button>
           </div>
         </div>
-        <Button type="submit" className="w-full" disabled={isLoading}>
+        <Button type="submit" className="w-full" disabled={isLoading || updateState === 'in-progress'}>
           {isLoading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -173,16 +235,51 @@ export function BulkActionsTab({ jiraUrl, jiraEmail, jiraApiToken }: BulkActions
                     <IssuesTab issues={foundIssues} jiraUrl={jiraUrl} />
 
                     {foundIssues.length > 0 && (
-                        <>
-                            <Alert variant="destructive" className="mt-4">
-                                <FileWarning className="h-4 w-4" />
-                                <AlertTitle>Action Not Implemented</AlertTitle>
-                                <AlertDescription>
-                                Executing the bulk update is not yet implemented. This is a preview of the tickets that would be affected.
-                                </AlertDescription>
-                            </Alert>
-                             <Button disabled className="w-full mt-4">Execute Bulk Update (Coming Soon)</Button>
-                        </>
+                        <div className="mt-4 space-y-4">
+                            {updateState === 'in-progress' && (
+                                <div className="space-y-2">
+                                    <Label>Updating...</Label>
+                                    <Progress value={updateProgress} />
+                                    <p className="text-sm text-muted-foreground text-center">{Math.round(updateProgress)}% complete</p>
+                                </div>
+                            )}
+
+                            {updateState === 'error' && updateErrors.length > 0 && (
+                                 <Alert variant="destructive">
+                                    <FileWarning className="h-4 w-4" />
+                                    <AlertTitle>Update Errors</AlertTitle>
+                                    <AlertDescription>
+                                        <ul className="list-disc pl-5 text-xs">
+                                            {updateErrors.map(err => <li key={err.key}><strong>{err.key}:</strong> {err.error}</li>)}
+                                        </ul>
+                                    </AlertDescription>
+                                </Alert>
+                            )}
+
+                            {updateState === 'success' && (
+                                 <Alert>
+                                    <AlertTitle>Update Complete!</AlertTitle>
+                                    <AlertDescription>
+                                        All tickets were processed. Check the issue list above for updated statuses.
+                                    </AlertDescription>
+                                </Alert>
+                            )}
+                            
+                             <Button 
+                                onClick={handleExecuteUpdate}
+                                className="w-full"
+                                disabled={updateState === 'in-progress'}
+                            >
+                                {updateState === 'in-progress' ? (
+                                    <>
+                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                        Executing...
+                                    </>
+                                ) : (
+                                    `Execute Bulk Update (${foundIssues.length} issues)`
+                                )}
+                            </Button>
+                        </div>
                     )}
                 </CardContent>
             </Card>
