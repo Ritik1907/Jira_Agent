@@ -13,6 +13,7 @@ import { CreateTicketDialog } from '@/components/create-ticket-dialog';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { JiraIssue, Query } from '@/lib/types';
 import { Sidebar } from '@/components/sidebar';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
@@ -54,10 +55,13 @@ export default function Home() {
               <Bot className="h-7 w-7 text-primary" />
               <h1 className="text-xl font-bold tracking-tight">JQL Agent</h1>
             </div>
-            <Button onClick={() => setIsDialogOpen(true)}>
-              <Ticket className="mr-2" />
-              Create Jira Ticket
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button onClick={() => setIsDialogOpen(true)}>
+                <Ticket className="mr-2" />
+                Create Jira Ticket
+              </Button>
+              <ThemeToggle />
+            </div>
           </div>
         </header>
 
