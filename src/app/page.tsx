@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { JqlConverterTab } from '@/components/jql-converter-tab';
+import { JqlExplainerTab } from '@/components/jql-explainer-tab';
 import { FavoritesTab } from '@/components/favorites-tab';
 import { HistoryTab } from '@/components/history-tab';
 import { CreateTicketDialog } from '@/components/create-ticket-dialog';
@@ -74,8 +75,9 @@ export default function Home() {
                 </CardHeader>
                 <CardContent>
                   <Tabs defaultValue="converter" className="w-full">
-                    <TabsList className="grid w-full grid-cols-3">
+                    <TabsList className="grid w-full grid-cols-4">
                       <TabsTrigger value="converter">Converter</TabsTrigger>
+                      <TabsTrigger value="explainer">Explainer</TabsTrigger>
                       <TabsTrigger value="favorites">Favorites</TabsTrigger>
                       <TabsTrigger value="history">History</TabsTrigger>
                     </TabsList>
@@ -88,6 +90,9 @@ export default function Home() {
                         onToggleFavorite={toggleFavorite}
                         favorites={favorites}
                       />
+                    </TabsContent>
+                    <TabsContent value="explainer">
+                      <JqlExplainerTab />
                     </TabsContent>
                     <TabsContent value="favorites">
                       <FavoritesTab
