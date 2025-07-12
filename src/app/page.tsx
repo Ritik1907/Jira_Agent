@@ -10,6 +10,7 @@ import { JqlConverterTab } from '@/components/jql-converter-tab';
 import { JqlExplainerTab } from '@/components/jql-explainer-tab';
 import { FavoritesTab } from '@/components/favorites-tab';
 import { HistoryTab } from '@/components/history-tab';
+import { BulkActionsTab } from '@/components/bulk-actions-tab';
 import { CreateTicketDialog } from '@/components/create-ticket-dialog';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { JiraIssue, Query } from '@/lib/types';
@@ -75,9 +76,10 @@ export default function Home() {
                 </CardHeader>
                 <CardContent>
                   <Tabs defaultValue="converter" className="w-full">
-                    <TabsList className="grid w-full grid-cols-4">
+                    <TabsList className="grid w-full grid-cols-5">
                       <TabsTrigger value="converter">Converter</TabsTrigger>
                       <TabsTrigger value="explainer">Explainer</TabsTrigger>
+                      <TabsTrigger value="bulk-actions">Bulk Actions</TabsTrigger>
                       <TabsTrigger value="favorites">Favorites</TabsTrigger>
                       <TabsTrigger value="history">History</TabsTrigger>
                     </TabsList>
@@ -93,6 +95,13 @@ export default function Home() {
                     </TabsContent>
                     <TabsContent value="explainer">
                       <JqlExplainerTab />
+                    </TabsContent>
+                    <TabsContent value="bulk-actions">
+                      <BulkActionsTab 
+                        jiraUrl={jiraUrl}
+                        jiraEmail={jiraEmail}
+                        jiraApiToken={jiraApiToken}
+                      />
                     </TabsContent>
                     <TabsContent value="favorites">
                       <FavoritesTab
