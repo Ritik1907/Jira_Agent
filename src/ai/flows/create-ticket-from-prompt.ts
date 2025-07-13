@@ -20,8 +20,12 @@ export type CreateTicketFromPromptInput = z.infer<typeof CreateTicketFromPromptI
 const CreateTicketFromPromptOutputSchema = z.object({
   projectKey: z.string().describe('The project key, which is usually an uppercase abbreviation (e.g., PHOENIX, JIRA).'),
   summary: z.string().describe('A concise, one-line summary of the ticket.'),
-  description: z.string().describe('A detailed description of the ticket, which can be in markdown format. This should elaborate on the summary.'),
+  description: z.string().describe('A detailed description of the ticket, which can be in markdown format. This should elaborate on the summary and include any details like sub-tasks, story points, or assignees.'),
   issueType: z.string().describe('The type of issue, such as "Bug", "Story", "Task", or "Epic".'),
+  priority: z.string().optional().describe('The priority of the ticket, such as "High", "Medium", or "Low".'),
+  assignee: z.string().optional().describe('The username or name of the person to assign the ticket to.'),
+  storyPoints: z.number().optional().describe('The story point estimate for the ticket.'),
+  subTasks: z.array(z.string()).optional().describe('A list of sub-task summaries.'),
 });
 export type CreateTicketFromPromptOutput = z.infer<typeof CreateTicketFromPromptOutputSchema>;
 
@@ -43,14 +47,33 @@ User Prompt:
 1.  **Identify the Project Key:** The project key is a short, uppercase code (e.g., "PROJ", "PHOENIX"). If the user mentions a project name, infer its most likely key.
 2.  **Identify the Issue Type:** Determine the type of issue from the prompt. Common types are "Bug", "Story", "Task", and "Epic". Default to "Task" if not specified.
 3.  **Create a Summary:** Write a clear and concise one-sentence summary for the ticket title.
-4.  **Generate a Description:** Create a detailed description based on the user's prompt. If the prompt is simple, elaborate on it to create a useful description. Use markdown for formatting if appropriate (e.g., bullet points, code blocks).
+4.  **Generate a Description:** Create a detailed description based on the user's prompt. If the prompt is simple, elaborate on it to create a useful description. Use markdown for formatting.
+5.  **Extract Additional Fields:** Identify and extract the following if they are mentioned:
+    *   'priority': (e.g., High, Medium, Low)
+    *   'assignee': If the user says "assign to me" or mentions a name.
+    *   'storyPoints': A numerical value for story points.
+    *   'subTasks': A list of any sub-tasks requested.
+6.  **Synthesize Description:** Combine the user's core request with any extracted fields (like story points or sub-tasks) into the final description field. This is important because not all fields can be set automatically. Make sure the description is comprehensive. For example, if sub-tasks are mentioned, list them under a 'Sub-tasks:' heading in the description. If story points are mentioned, add a line like 'Story Points: 2'.
 
-**Example:**
+**Example 1:**
 *Prompt:* "Create a bug in the Phoenix project. The login button is not working on the main page. It just spins forever when you click it."
-*Project Key:* "PHOENIX"
-*Issue Type:* "Bug"
-*Summary:* "Login button is unresponsive on the main page"
-*Description:* "When a user clicks the login button on the main page, it enters a loading state (spins) but never completes the login action or shows an error message. This prevents users from accessing the application."
+*Output:*
+- projectKey: "PHOENIX"
+- issueType: "Bug"
+- summary: "Login button is unresponsive on the main page"
+- description: "When a user clicks the login button on the main page, it enters a loading state (spins) but never completes the login action or shows an error message. This prevents users from accessing the application."
+
+**Example 2:**
+*Prompt:* "Create a ticket name Rit-Test as Task with medium priority & wit two sub tasks (1 & 2), give story points 2 also assign to me."
+*Output:*
+- projectKey: "RIT-TEST"
+- issueType: "Task"
+- summary: "Rit-Test Task"
+- priority: "Medium"
+- assignee: "me"
+- storyPoints: 2
+- subTasks: ["Sub-task 1", "Sub-task 2"]
+- description: "This is a new task as requested.\\n\\n**Details:**\\n- Priority: Medium\\n- Story Points: 2\\n- Assignee: Me\\n\\n**Sub-tasks:**\\n- Sub-task 1\\n- Sub-task 2"
 
 Now, generate the structured data for the user's prompt.`,
 });
