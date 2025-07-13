@@ -46,21 +46,14 @@ export default function Home() {
   };
   
   const handleCheckFigma = async () => {
-    if (!jiraEmail || !jiraApiToken) {
-      toast({
-        title: 'Jira Credentials Missing',
-        description: 'Please set your Jira email and API token in the sidebar.',
-        variant: 'destructive',
-      });
-      return;
-    }
     setIsCheckingFigma(true);
     try {
-      const result = await checkFigmaFile({ jiraEmail, jiraApiToken });
+      // The flow now reads all credentials from the server's environment
+      const result = await checkFigmaFile();
       toast({
         title: 'Figma Check Complete',
         description: result.message,
-        variant: result.ticketCreated ? 'default' : 'default', // Keep it consistent
+        variant: result.ticketCreated ? 'default' : 'default',
       });
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred';

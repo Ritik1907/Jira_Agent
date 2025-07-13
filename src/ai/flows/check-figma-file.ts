@@ -13,13 +13,6 @@ import { z } from 'zod';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 
-// Define schema for the input
-const FigmaCheckInputSchema = z.object({
-  jiraEmail: z.string().describe('The email for Jira authentication.'),
-  jiraApiToken: z.string().describe('The API token for Jira authentication.'),
-});
-export type FigmaCheckInput = z.infer<typeof FigmaCheckInputSchema>;
-
 
 // Define schema for the output
 const FigmaCheckOutputSchema = z.object({
@@ -50,23 +43,24 @@ async function updateStoredTimestamp(timestamp: string): Promise<void> {
 
 
 // Exported function that the frontend will call
-export async function checkFigmaFile(input: FigmaCheckInput): Promise<FigmaCheckOutput> {
-  return checkFigmaFileFlow(input);
+export async function checkFigmaFile(): Promise<FigmaCheckOutput> {
+  return checkFigmaFileFlow();
 }
 
 // The Genkit Flow
 const checkFigmaFileFlow = ai.defineFlow(
   {
     name: 'checkFigmaFileFlow',
-    inputSchema: FigmaCheckInputSchema,
     outputSchema: FigmaCheckOutputSchema,
   },
-  async ({ jiraEmail, jiraApiToken }) => {
+  async () => {
     // Get secrets from environment variables
     const figmaApiKey = process.env.FIGMA_API_KEY;
     const figmaFileKey = process.env.FIGMA_FILE_KEY;
     const jiraProjectKey = process.env.JIRA_PROJECT_KEY;
     const jiraUrl = 'https://rittest.atlassian.net';
+    const jiraEmail = process.env.JIRA_EMAIL;
+    const jiraApiToken = process.env.JIRA_API_TOKEN;
 
 
     if (!figmaApiKey || !figmaFileKey || !jiraProjectKey || !jiraEmail || !jiraApiToken) {
@@ -74,10 +68,10 @@ const checkFigmaFileFlow = ai.defineFlow(
         !figmaApiKey && 'FIGMA_API_KEY',
         !figmaFileKey && 'FIGMA_FILE_KEY',
         !jiraProjectKey && 'JIRA_PROJECT_KEY',
-        !jiraEmail && 'JIRA_EMAIL (from client)',
-        !jiraApiToken && 'JIRA_API_TOKEN (from client)'
+        !jiraEmail && 'JIRA_EMAIL',
+        !jiraApiToken && 'JIRA_API_TOKEN'
       ].filter(Boolean).join(', ');
-      throw new Error(`Missing required environment variables or credentials for Figma/Jira integration: ${missing}`);
+      throw new Error(`Missing required environment variables or credentials for Figma/Jira integration: ${missing}. Please check your .env file.`);
     }
 
     // 1. Fetch Figma file metadata
