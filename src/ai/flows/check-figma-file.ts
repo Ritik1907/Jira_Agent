@@ -56,15 +56,20 @@ const checkFigmaFileFlow = ai.defineFlow(
     const figmaApiKey = process.env.FIGMA_API_KEY;
     const figmaFileKey = process.env.FIGMA_FILE_KEY;
     const jiraProjectKey = process.env.JIRA_PROJECT_KEY;
-    
-    // In a real app, these would come from a secure source or config
     const jiraUrl = 'https://rittest.atlassian.net';
-    const jiraEmail = process.env.JIRA_EMAIL || ''; // Assuming these are in env
-    const jiraApiToken = process.env.JIRA_API_TOKEN || ''; // Assuming these are in env
+    const jiraEmail = process.env.JIRA_EMAIL;
+    const jiraApiToken = process.env.JIRA_API_TOKEN;
 
 
     if (!figmaApiKey || !figmaFileKey || !jiraProjectKey || !jiraEmail || !jiraApiToken) {
-      throw new Error('Missing required environment variables for Figma/Jira integration.');
+      const missing = [
+        !figmaApiKey && 'FIGMA_API_KEY',
+        !figmaFileKey && 'FIGMA_FILE_KEY',
+        !jiraProjectKey && 'JIRA_PROJECT_KEY',
+        !jiraEmail && 'JIRA_EMAIL',
+        !jiraApiToken && 'JIRA_API_TOKEN'
+      ].filter(Boolean).join(', ');
+      throw new Error(`Missing required environment variables for Figma/Jira integration: ${missing}`);
     }
 
     // 1. Fetch Figma file metadata
