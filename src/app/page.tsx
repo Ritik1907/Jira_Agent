@@ -2,21 +2,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
-import { Bot, Ticket, FileCode2, Loader2, AlertTriangle } from 'lucide-react';
+import { Bot, Ticket, FileCode2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { JqlConverterTab } from '@/components/jql-converter-tab';
 import { JqlExplainerTab } from '@/components/jql-explainer-tab';
 import { FavoritesTab } from '@/components/favorites-tab';
@@ -27,7 +16,7 @@ import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { Query } from '@/lib/types';
 import { Sidebar } from '@/components/sidebar';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { checkFigmaFile, createFigmaUpdateTicket, FigmaCheckOutput } from '@/ai/flows/check-figma-file';
+import { checkFigmaAndCreateTicket } from '@/ai/flows/check-figma-file';
 import { useToast } from '@/hooks/use-toast';
 
 export default function Home() {
@@ -39,8 +28,6 @@ export default function Home() {
   const [isCreateTicketDialogOpen, setIsCreateTicketDialogOpen] = useState(false);
   
   const [isCheckingFigma, setIsCheckingFigma] = useState(false);
-  const [isCreatingTicket, setIsCreatingTicket] = useState(false);
-  const [figmaUpdate, setFigmaUpdate] = useState<FigmaCheckOutput | null>(null);
 
   const { toast } = useToast();
 
@@ -59,19 +46,14 @@ export default function Home() {
     });
   };
 
-  const handleCheckFigma = async () => {
+  const handleCheckFigmaAndCreateTicket = async () => {
     setIsCheckingFigma(true);
-    setFigmaUpdate(null);
     try {
-      const result = await checkFigmaFile();
-      if (result.updateDetected) {
-        setFigmaUpdate(result);
-      } else {
-        toast({
-          title: 'Figma Check Complete',
-          description: result.message,
-        });
-      }
+      const result = await checkFigmaAndCreateTicket();
+      toast({
+        title: result.ticketCreated ? 'Update Detected & Ticket Created' : 'Figma Check Complete',
+        description: result.message,
+      });
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred';
       toast({
@@ -81,29 +63,6 @@ export default function Home() {
       });
     } finally {
       setIsCheckingFigma(false);
-    }
-  };
-
-  const handleConfirmCreateTicket = async () => {
-    if (!figmaUpdate?.fileName || !figmaUpdate?.lastModified) return;
-
-    setIsCreatingTicket(true);
-    try {
-        const result = await createFigmaUpdateTicket(figmaUpdate.fileName, figmaUpdate.lastModified);
-        toast({
-            title: 'Jira Ticket Created',
-            description: result.message,
-        });
-    } catch (e) {
-        const error = e instanceof Error ? e.message : 'An unknown error occurred';
-        toast({
-            title: 'Ticket Creation Failed',
-            description: error,
-            variant: 'destructive',
-        });
-    } finally {
-        setIsCreatingTicket(false);
-        setFigmaUpdate(null);
     }
   };
 
@@ -127,13 +86,13 @@ export default function Home() {
                 <h1 className="text-xl font-bold tracking-tight">JQL Agent</h1>
               </div>
               <div className="flex items-center gap-2">
-                <Button onClick={handleCheckFigma} variant="outline" disabled={isCheckingFigma}>
+                <Button onClick={handleCheckFigmaAndCreateTicket} variant="outline" disabled={isCheckingFigma}>
                   {isCheckingFigma ? (
                     <Loader2 className="mr-2 animate-spin" />
                   ) : (
                     <FileCode2 className="mr-2" />
                   )}
-                  Check Figma Changes
+                  Check Figma & Create Ticket
                 </Button>
                 <Button onClick={() => setIsCreateTicketDialogOpen(true)}>
                   <Ticket className="mr-2" />
@@ -204,39 +163,6 @@ export default function Home() {
           />
         </div>
       </div>
-
-      <AlertDialog open={!!figmaUpdate} onOpenChange={() => setFigmaUpdate(null)}>
-        <AlertDialogContent className="max-w-2xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-                <AlertTriangle className="text-primary" />
-                Figma File Updated
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-                The Figma file "{figmaUpdate?.fileName || 'Unknown'}" was recently modified. Do you want to create a Jira ticket to track this update?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {figmaUpdate?.imageUrl && (
-            <div className="my-4 rounded-md border">
-              <Image 
-                src={figmaUpdate.imageUrl} 
-                alt="Figma file preview" 
-                width={1200}
-                height={675}
-                className="rounded-md object-contain"
-                data-ai-hint="figma design"
-              />
-            </div>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isCreatingTicket}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmCreateTicket} disabled={isCreatingTicket}>
-              {isCreatingTicket ? <Loader2 className="mr-2 animate-spin" /> : null}
-              Create Ticket
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }
