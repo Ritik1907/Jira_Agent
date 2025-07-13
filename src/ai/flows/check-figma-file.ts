@@ -21,6 +21,21 @@ const FigmaCheckAndCreateOutputSchema = z.object({
 });
 export type FigmaCheckAndCreateOutput = z.infer<typeof FigmaCheckAndCreateOutputSchema>;
 
+// Input for the description generation prompt
+const GenerateDescriptionInputSchema = z.object({
+    fileName: z.string(),
+    designer: z.string(),
+    changeSummary: z.string(),
+    figmaLink: z.string(),
+});
+
+// Prompt to generate the formal description
+const descriptionPrompt = ai.definePrompt({
+    name: 'generateFigmaUpdateDescription',
+    input: { schema: GenerateDescriptionInputSchema },
+    prompt: `A new design update was made to the '{{fileName}}' file by {{designer}}. {{changeSummary}}. You can view the updated design here: {{figmaLink}}`,
+});
+
 
 const statusFilePath = path.join(process.cwd(), 'src', 'lib', 'figma-status.json');
 
@@ -77,8 +92,37 @@ const checkFigmaAndCreateTicketFlow = ai.defineFlow(
         message: 'Figma file is up to date. No ticket created.',
       };
     }
+    
+    // Part 1.5: Get latest version details for a better description
+    const figmaVersionsUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}/versions`;
+    const figmaVersionsResponse = await fetch(figmaVersionsUrl, { headers: figmaHeaders });
+    
+    let designer = 'N/A';
+    let changeSummary = 'The file was updated.';
 
-    // Part 2: Create Jira Ticket
+    if (figmaVersionsResponse.ok) {
+        const versionsData = await figmaVersionsResponse.json();
+        if (versionsData.versions && versionsData.versions.length > 0) {
+            const latestVersion = versionsData.versions[0];
+            designer = latestVersion.user?.handle || 'N/A';
+            changeSummary = latestVersion.description || 'No description provided for the update.';
+        }
+    }
+
+
+    // Part 2: Generate Jira Ticket Details with AI
+    const figmaLink = `https://www.figma.com/file/${FIGMA_FILE_KEY}`;
+    
+    const { text: description } = await descriptionPrompt({
+        fileName,
+        designer,
+        changeSummary,
+        figmaLink
+    });
+
+    const ticketSummary = `Figma File Updated: ${fileName}`;
+
+    // Part 3: Create Jira Ticket
     const { JIRA_PROJECT_KEY, JIRA_URL, JIRA_EMAIL, JIRA_API_TOKEN } = credentials;
     if (!JIRA_PROJECT_KEY || !JIRA_URL || !JIRA_EMAIL || !JIRA_API_TOKEN) {
         throw new Error(`Missing required Jira credentials in figma-jira-credentials.json.`);
@@ -90,7 +134,22 @@ const checkFigmaAndCreateTicketFlow = ai.defineFlow(
     const ticketBody = {
       fields: {
         project: { key: JIRA_PROJECT_KEY },
-        summary: `Figma File Updated: ${fileName}`,
+        summary: ticketSummary,
+        description: {
+          type: 'doc',
+          version: 1,
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                {
+                  type: 'text',
+                  text: description,
+                },
+              ],
+            },
+          ],
+        },
         issuetype: { name: 'Task' },
       },
     };
@@ -112,7 +171,7 @@ const checkFigmaAndCreateTicketFlow = ai.defineFlow(
     const jiraData = await jiraResponse.json();
     const ticketKey = jiraData.key;
 
-    // Part 3: Update timestamp only after successful ticket creation
+    // Part 4: Update timestamp only after successful ticket creation
     await updateStoredTimestamp(lastModified);
 
     return {
