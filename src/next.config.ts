@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
       {
         protocol: 'https',
         hostname: 'figma-alpha-api.s3.us-west-2.amazonaws.com',
+        port: '',
         pathname: '/**',
       }
     ],
