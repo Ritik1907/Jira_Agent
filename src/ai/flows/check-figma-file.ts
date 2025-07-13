@@ -12,11 +12,13 @@ import { z } from 'zod';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import credentials from '@/lib/figma-jira-credentials.json';
+import { FormData } from 'undici';
 
 // Define schema for the check and create output
 const FigmaCheckAndCreateOutputSchema = z.object({
   ticketCreated: z.boolean().describe('Whether a Jira ticket was created.'),
   ticketKey: z.string().optional().describe('The key of the created Jira ticket.'),
+  ticketUrl: z.string().optional().describe('The URL of the created Jira ticket.'),
   message: z.string().describe('A message indicating the result of the operation.'),
 });
 export type FigmaCheckAndCreateOutput = z.infer<typeof FigmaCheckAndCreateOutputSchema>;
@@ -93,6 +95,8 @@ const checkFigmaAndCreateTicketFlow = ai.defineFlow(
       };
     }
     
+    const firstPageNodeId = figmaData.document.children[0]?.id;
+
     // Part 1.5: Get latest version details for a better description
     const figmaVersionsUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}/versions`;
     const figmaVersionsResponse = await fetch(figmaVersionsUrl, { headers: figmaHeaders });
@@ -130,6 +134,7 @@ const checkFigmaAndCreateTicketFlow = ai.defineFlow(
 
     const jiraApiUrl = `${JIRA_URL}/rest/api/3/issue`;
     const jiraAuth = `Basic ${Buffer.from(`${JIRA_EMAIL}:${JIRA_API_TOKEN}`).toString('base64')}`;
+    const jiraHeaders = { 'Authorization': jiraAuth };
 
     const ticketBody = {
       fields: {
@@ -156,10 +161,7 @@ const checkFigmaAndCreateTicketFlow = ai.defineFlow(
 
     const jiraResponse = await fetch(jiraApiUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': jiraAuth,
-      },
+      headers: { ...jiraHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify(ticketBody),
     });
 
@@ -170,6 +172,30 @@ const checkFigmaAndCreateTicketFlow = ai.defineFlow(
 
     const jiraData = await jiraResponse.json();
     const ticketKey = jiraData.key;
+    const ticketUrl = `${JIRA_URL}/browse/${ticketKey}`;
+
+    // Part 3.5: Attach Figma image to the ticket
+    if (firstPageNodeId) {
+      const figmaImageUrl = `https://api.figma.com/v1/images/${FIGMA_FILE_KEY}?ids=${firstPageNodeId}&format=png&scale=2`;
+      const figmaImageResponse = await fetch(figmaImageUrl, { headers: figmaHeaders });
+      const imageJson = await figmaImageResponse.json();
+      const previewUrl = imageJson.images?.[firstPageNodeId];
+
+      if (previewUrl) {
+        const imageFetchResponse = await fetch(previewUrl);
+        const imageBlob = await imageFetchResponse.blob();
+        
+        const jiraAttachmentUrl = `${JIRA_URL}/rest/api/3/issue/${ticketKey}/attachments`;
+        const formData = new FormData();
+        formData.append('file', imageBlob, `${fileName}-preview.png`);
+
+        await fetch(jiraAttachmentUrl, {
+          method: 'POST',
+          headers: { ...jiraHeaders, 'X-Atlassian-Token': 'no-check' },
+          body: formData,
+        });
+      }
+    }
 
     // Part 4: Update timestamp only after successful ticket creation
     await updateStoredTimestamp(lastModified);
@@ -177,6 +203,7 @@ const checkFigmaAndCreateTicketFlow = ai.defineFlow(
     return {
       ticketCreated: true,
       ticketKey: ticketKey,
+      ticketUrl: ticketUrl,
       message: `Jira ticket ${ticketKey} created for Figma file update.`,
     };
   }

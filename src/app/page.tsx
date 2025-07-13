@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Bot, Ticket, FileCode2, Loader2 } from 'lucide-react';
+import { Bot, Ticket, FileCode2, Loader2, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,7 +17,9 @@ import type { Query } from '@/lib/types';
 import { Sidebar } from '@/components/sidebar';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { checkFigmaAndCreateTicket } from '@/ai/flows/check-figma-file';
+import type { FigmaCheckAndCreateOutput } from '@/ai/flows/check-figma-file';
 import { useToast } from '@/hooks/use-toast';
+import { ToastAction } from '@/components/ui/toast';
 
 export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
@@ -49,10 +51,18 @@ export default function Home() {
   const handleCheckFigmaAndCreateTicket = async () => {
     setIsCheckingFigma(true);
     try {
-      const result = await checkFigmaAndCreateTicket();
+      const result: FigmaCheckAndCreateOutput = await checkFigmaAndCreateTicket();
       toast({
         title: result.ticketCreated ? 'Update Detected & Ticket Created' : 'Figma Check Complete',
         description: result.message,
+        action: result.ticketUrl ? (
+          <ToastAction altText="Open Ticket" onClick={() => window.open(result.ticketUrl, '_blank')}>
+            <div className="flex items-center gap-2">
+              <ExternalLink className="h-4 w-4" />
+              Open Ticket
+            </div>
+          </ToastAction>
+        ) : undefined,
       });
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred';
