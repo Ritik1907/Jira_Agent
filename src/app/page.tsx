@@ -48,7 +48,7 @@ export default function Home() {
   const handleCheckFigma = async () => {
     setIsCheckingFigma(true);
     try {
-      // The flow now reads all credentials from the server's environment
+      // The flow now reads all credentials from a server-side JSON file.
       const result = await checkFigmaFile();
       toast({
         title: 'Figma Check Complete',

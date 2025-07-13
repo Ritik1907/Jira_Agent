@@ -4,7 +4,6 @@
  * @fileOverview A flow to check for Figma file updates and create a Jira ticket.
  * 
  * - checkFigmaFile - Checks for Figma file updates and creates a Jira ticket if necessary.
- * - FigmaCheckInput - The input type for the checkFigmaFile function.
  * - FigmaCheckOutput - The return type for the checkFigmaFile function.
  */
 
@@ -12,6 +11,7 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import credentials from '@/lib/figma-jira-credentials.json';
 
 
 // Define schema for the output
@@ -54,24 +54,26 @@ const checkFigmaFileFlow = ai.defineFlow(
     outputSchema: FigmaCheckOutputSchema,
   },
   async () => {
-    // Get secrets from environment variables
-    const figmaApiKey = process.env.FIGMA_API_KEY;
-    const figmaFileKey = process.env.FIGMA_FILE_KEY;
-    const jiraProjectKey = process.env.JIRA_PROJECT_KEY;
-    const jiraUrl = 'https://rittest.atlassian.net';
-    const jiraEmail = process.env.JIRA_EMAIL;
-    const jiraApiToken = process.env.JIRA_API_TOKEN;
+    // Get secrets from the imported JSON file
+    const { 
+      FIGMA_API_KEY: figmaApiKey, 
+      FIGMA_FILE_KEY: figmaFileKey, 
+      JIRA_PROJECT_KEY: jiraProjectKey, 
+      JIRA_URL: jiraUrl,
+      JIRA_EMAIL: jiraEmail, 
+      JIRA_API_TOKEN: jiraApiToken 
+    } = credentials;
 
-
-    if (!figmaApiKey || !figmaFileKey || !jiraProjectKey || !jiraEmail || !jiraApiToken) {
+    if (!figmaApiKey || !figmaFileKey || !jiraProjectKey || !jiraUrl || !jiraEmail || !jiraApiToken) {
       const missing = [
         !figmaApiKey && 'FIGMA_API_KEY',
         !figmaFileKey && 'FIGMA_FILE_KEY',
         !jiraProjectKey && 'JIRA_PROJECT_KEY',
+        !jiraUrl && 'JIRA_URL',
         !jiraEmail && 'JIRA_EMAIL',
         !jiraApiToken && 'JIRA_API_TOKEN'
       ].filter(Boolean).join(', ');
-      throw new Error(`Missing required environment variables or credentials for Figma/Jira integration: ${missing}. Please check your .env file.`);
+      throw new Error(`Missing required credentials in figma-jira-credentials.json: ${missing}.`);
     }
 
     // 1. Fetch Figma file metadata
