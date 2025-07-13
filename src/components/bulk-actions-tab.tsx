@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { searchJira, bulkUpdateJiraIssues } from '@/lib/actions';
 import type { JiraIssue } from '@/lib/types';
-import { Bot, FileWarning, Loader2, Send } from 'lucide-react';
+import { Bot, FileWarning, Loader2, Send, Copy } from 'lucide-react';
 import React, { useState } from 'react';
 import { JqlSyntaxHighlighter } from './jql-syntax-highlighter';
 import { IssuesTab } from './issues-tab';
@@ -32,6 +32,7 @@ interface ActionPlan {
 }
 
 type UpdateState = 'idle' | 'in-progress' | 'success' | 'error';
+type UpdateError = {key: string, error: string};
 
 export function BulkActionsTab({ jiraUrl, jiraEmail, jiraApiToken }: BulkActionsTabProps) {
   const [command, setCommand] = useState('');
@@ -41,7 +42,7 @@ export function BulkActionsTab({ jiraUrl, jiraEmail, jiraApiToken }: BulkActions
   
   const [updateState, setUpdateState] = useState<UpdateState>('idle');
   const [updateProgress, setUpdateProgress] = useState(0);
-  const [updateErrors, setUpdateErrors] = useState<{key: string, error: string}[]>([]);
+  const [updateErrors, setUpdateErrors] = useState<UpdateError[]>([]);
 
 
   const { toast } = useToast();
@@ -142,6 +143,12 @@ export function BulkActionsTab({ jiraUrl, jiraEmail, jiraApiToken }: BulkActions
         }
     }
   };
+
+  const handleCopyErrors = () => {
+    const errorString = updateErrors.map(err => `${err.key}: ${err.error}`).join('\n');
+    navigator.clipboard.writeText(errorString);
+    toast({ title: 'Errors copied to clipboard!' });
+  }
 
   return (
     <div className="space-y-6 pt-4">
@@ -247,12 +254,20 @@ export function BulkActionsTab({ jiraUrl, jiraEmail, jiraApiToken }: BulkActions
                             {updateState === 'error' && updateErrors.length > 0 && (
                                  <Alert variant="destructive">
                                     <FileWarning className="h-4 w-4" />
-                                    <AlertTitle>Update Errors</AlertTitle>
-                                    <AlertDescription>
-                                        <ul className="list-disc pl-5 text-xs">
-                                            {updateErrors.map(err => <li key={err.key}><strong>{err.key}:</strong> {err.error}</li>)}
-                                        </ul>
-                                    </AlertDescription>
+                                    <div className="flex justify-between items-start">
+                                      <div>
+                                        <AlertTitle>Update Errors</AlertTitle>
+                                        <AlertDescription>
+                                            <ul className="list-disc pl-5 text-xs max-h-40 overflow-y-auto">
+                                                {updateErrors.map(err => <li key={err.key}><strong>{err.key}:</strong> {err.error}</li>)}
+                                            </ul>
+                                        </AlertDescription>
+                                      </div>
+                                      <Button variant="ghost" size="icon" onClick={handleCopyErrors}>
+                                        <Copy className="h-4 w-4" />
+                                        <span className="sr-only">Copy Errors</span>
+                                      </Button>
+                                    </div>
                                 </Alert>
                             )}
 
