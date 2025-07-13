@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Bot, Ticket } from 'lucide-react';
+import { Bot, Ticket, FileCode2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -16,6 +16,9 @@ import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { JiraIssue, Query } from '@/lib/types';
 import { Sidebar } from '@/components/sidebar';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { checkFigmaFile } from '@/ai/flows/check-figma-file';
+import { useToast } from '@/hooks/use-toast';
+import { Loader2 } from 'lucide-react';
 
 export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
@@ -24,6 +27,8 @@ export default function Home() {
   const [history, setHistory] = useLocalStorage<Query[]>('jqlHistory', []);
   const [favorites, setFavorites] = useLocalStorage<Query[]>('jqlFavorites', []);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isCheckingFigma, setIsCheckingFigma] = useState(false);
+  const { toast } = useToast();
 
   const addQueryToHistory = (query: Query) => {
     setHistory(prev => [query, ...prev].slice(0, 20));
@@ -38,6 +43,27 @@ export default function Home() {
         return [query, ...prev];
       }
     });
+  };
+  
+  const handleCheckFigma = async () => {
+    setIsCheckingFigma(true);
+    try {
+      const result = await checkFigmaFile();
+      toast({
+        title: 'Figma Check Complete',
+        description: result.message,
+        variant: result.ticketCreated ? 'default' : 'default', // Keep it consistent
+      });
+    } catch (e) {
+      const error = e instanceof Error ? e.message : 'An unknown error occurred';
+      toast({
+        title: 'Figma Check Failed',
+        description: error,
+        variant: 'destructive',
+      });
+    } finally {
+      setIsCheckingFigma(false);
+    }
   };
 
   return (
@@ -58,6 +84,14 @@ export default function Home() {
               <h1 className="text-xl font-bold tracking-tight">JQL Agent</h1>
             </div>
             <div className="flex items-center gap-2">
+              <Button onClick={handleCheckFigma} variant="outline" disabled={isCheckingFigma}>
+                {isCheckingFigma ? (
+                  <Loader2 className="mr-2 animate-spin" />
+                ) : (
+                  <FileCode2 className="mr-2" />
+                )}
+                Check Figma Changes
+              </Button>
               <Button onClick={() => setIsDialogOpen(true)}>
                 <Ticket className="mr-2" />
                 Create Jira Ticket
