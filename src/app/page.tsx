@@ -23,7 +23,7 @@ import { Loader2 } from 'lucide-react';
 export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
   const [jiraEmail, setJiraEmail] = useLocalStorage('jiraEmail', '');
-  const [jiraApiToken, setJiraApiToken] = useLocalStorage('jiraApiToken', 'ATATT3xFfGF0_Xccj7ESjJKoZF8lxpP0YSI9KZ7A0GDh8bGbQMSHJ_o-F-bmieVHb_aK9LVbx6ix0HjI7eU_EJS_xwN0IE_GqIRL6iQTCjJLI5XgAOINrjzr_ffBOxqAuE_HOdnaQKq4fjHQ8XLrEo9FiICP4_0xz4PmAszNMXVWEVpjfyvWy1o=B46FE511');
+  const [jiraApiToken, setJiraApiToken] = useLocalStorage('jiraApiToken', '');
   const [history, setHistory] = useLocalStorage<Query[]>('jqlHistory', []);
   const [favorites, setFavorites] = useLocalStorage<Query[]>('jqlFavorites', []);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -46,9 +46,17 @@ export default function Home() {
   };
   
   const handleCheckFigma = async () => {
+    if (!jiraEmail || !jiraApiToken) {
+      toast({
+        title: 'Jira Credentials Missing',
+        description: 'Please set your Jira email and API token in the sidebar.',
+        variant: 'destructive',
+      });
+      return;
+    }
     setIsCheckingFigma(true);
     try {
-      const result = await checkFigmaFile();
+      const result = await checkFigmaFile({ jiraEmail, jiraApiToken });
       toast({
         title: 'Figma Check Complete',
         description: result.message,
