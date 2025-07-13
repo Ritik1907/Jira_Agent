@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Sparkles } from 'lucide-react';
 import React, { useState, useEffect } from 'react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
 interface CreateTicketDialogProps {
   isOpen: boolean;
@@ -32,6 +33,7 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
   const [projectKey, setProjectKey] = useState('');
   const [summary, setSummary] = useState('');
   const [description, setDescription] = useState('');
+  const [issueType, setIssueType] = useState('Task');
   const { toast } = useToast();
 
   useEffect(() => {
@@ -40,6 +42,7 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
         setProjectKey('');
         setSummary('');
         setDescription('');
+        setIssueType('Task');
         setIsAnalyzing(false);
     }
   }, [isOpen]);
@@ -51,12 +54,14 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
     setProjectKey('');
     setSummary('');
     setDescription('');
+    setIssueType('Task');
 
     try {
         const result = await createTicketFromPrompt({ prompt });
         setProjectKey(result.projectKey);
         setSummary(result.summary);
         setDescription(result.description);
+        setIssueType(result.issueType);
         toast({
             title: "Analysis Complete",
             description: "Ticket details have been populated below."
@@ -85,12 +90,24 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
 
     const createUrl = new URL(`${jiraUrl}/secure/CreateIssueDetails!init.jspa`);
     createUrl.searchParams.set('projectKey', projectKey);
+    createUrl.searchParams.set('issuetype', getIssueTypeId(issueType));
     createUrl.searchParams.set('summary', summary);
     createUrl.searchParams.set('description', description);
 
     window.open(createUrl.toString(), '_blank');
     setIsOpen(false);
   };
+  
+  // Basic mapping. A real app might fetch these from Jira's API.
+  const getIssueTypeId = (typeName: string) => {
+    switch (typeName.toLowerCase()) {
+        case 'story': return '10001';
+        case 'bug': return '10004';
+        case 'epic': return '10000';
+        case 'task':
+        default: return '10002';
+    }
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -132,6 +149,7 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
                 <div className="space-y-4">
                     <Skeleton className="h-10 w-full" />
                     <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
                     <Skeleton className="h-24 w-full" />
                 </div>
             ) : (
@@ -159,6 +177,22 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
                     className="col-span-3"
                     placeholder="e.g., PHOENIX"
                     />
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="issue-type" className="text-right">
+                    Issue Type
+                    </Label>
+                    <Select value={issueType} onValueChange={setIssueType}>
+                        <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder="Select an issue type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="Task">Task</SelectItem>
+                            <SelectItem value="Bug">Bug</SelectItem>
+                            <SelectItem value="Story">Story</SelectItem>
+                            <SelectItem value="Epic">Epic</SelectItem>
+                        </SelectContent>
+                    </Select>
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="summary" className="text-right">
