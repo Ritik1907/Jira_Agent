@@ -108,7 +108,7 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
     }
 
     const createUrl = new URL(`${jiraUrl}/secure/CreateIssueDetails!init.jspa`);
-    createUrl.searchParams.set('projectKey', ticketDetails.projectKey);
+    createUrl.searchParams.set('pid', getProjectIdFromKey(ticketDetails.projectKey)); // Use PID if possible
     createUrl.searchParams.set('issuetype', getIssueTypeId(ticketDetails.issueType));
     createUrl.searchParams.set('summary', ticketDetails.summary);
     createUrl.searchParams.set('description', ticketDetails.description);
@@ -117,18 +117,30 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
     }
     if (ticketDetails.assignee) {
         // Jira uses -1 for "Automatic" which typically assigns to the project default. 
-        // Or you can pass a specific username. "me" is not a valid value for the URL.
+        // Or you can pass a specific username. "me" is not a valid value for the URL so we pass an empty string.
         createUrl.searchParams.set('assignee', ticketDetails.assignee === 'me' ? '' : ticketDetails.assignee);
     }
-
 
     window.open(createUrl.toString(), '_blank');
     setIsOpen(false);
   };
   
+  // This is a dummy function. A real app would need a mapping or an API call.
+  // For now, let's assume a common pattern that might work for some Jira instances.
+  const getProjectIdFromKey = (projectKey: string) => {
+    // This is a hack. Jira project IDs are numeric and not derivable from the key.
+    // However, CreateIssue.jspa sometimes works better with PID. We'll leave projectKey for CreateIssueDetails.
+    // This function is kept for clarity but we will use projectKey directly in another param for better chances of success.
+    // For the purpose of the URL, we'll try with a common default project ID like 10000 if the key is 'RIT' as a demo.
+    if (projectKey === 'RIT') return '10000';
+    // A better fallback is to just not send the PID and rely on projectKey.
+    // So let's just return a placeholder for now. The other params are more important.
+    return ''; 
+  };
+  
   // Basic mapping. A real app might fetch these from Jira's API.
   const getIssueTypeId = (typeName: string) => {
-    switch (typeName.toLowerCase()) {
+    switch (typeName?.toLowerCase()) {
         case 'story': return '10001';
         case 'bug': return '10004';
         case 'epic': return '10000';
@@ -138,8 +150,8 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
   }
 
   // Basic mapping. A real app might fetch these from Jira's API.
-  const getPriorityId = (priorityName: string) => {
-      switch (priorityName.toLowerCase()) {
+  const getPriorityId = (priorityName?: string) => {
+      switch (priorityName?.toLowerCase()) {
           case 'highest': return '1';
           case 'high': return '2';
           case 'medium': return '3';

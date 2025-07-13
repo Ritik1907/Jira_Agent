@@ -71,12 +71,12 @@ User Prompt:
 {
 "projectKey": "RIT",
 "issueType": "Task",
-"summary": "Rit-Test Task",
+"summary": "Rit-Test",
+"description": "Create a new task 'Rit-Test'.\\n\\n**Details:**\\n- Priority: Medium\\n- Story Points: 2\\n- Assignee: me\\n\\n**Sub-tasks:**\\n- 1\\n- 2",
 "priority": "Medium",
 "assignee": "me",
 "storyPoints": 2,
-"subTasks": ["Sub-task 1", "Sub-task 2"],
-"description": "This is a new task as requested.\\n\\n**Details:**\\n- Priority: Medium\\n- Story Points: 2\\n- Assignee: Me\\n\\n**Sub-tasks:**\\n- Sub-task 1\\n- Sub-task 2"
+"subTasks": ["1", "2"]
 }
 
 Now, generate the structured data for the user's prompt.`,
