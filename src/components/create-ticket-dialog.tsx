@@ -36,6 +36,11 @@ interface TicketDetails {
   assignee?: string;
 }
 
+// In a real app, these would be fetched from the Jira API
+const AVAILABLE_PROJECTS = ['PHOENIX', 'RIT', 'JIRA', 'PROJ'];
+const AVAILABLE_ISSUE_TYPES = ['Task', 'Bug', 'Story', 'Epic'];
+
+
 export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange }: CreateTicketDialogProps) {
   const [prompt, setPrompt] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -101,14 +106,49 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
     if (!jiraUrl || !ticketDetails.projectKey || !ticketDetails.summary) {
       toast({
         title: 'Missing Information',
-        description: 'Please fill in Jira URL, Project Key, and Summary.',
+        description: 'Please fill in Jira URL, Project, and Summary.',
         variant: 'destructive',
       });
       return;
     }
 
+    // This is a dummy function. A real app would need a mapping or an API call.
+    // For now, let's assume a common pattern that might work for some Jira instances.
+    const getProjectIdFromKey = (projectKey: string) => {
+      // This is a hack. Jira project IDs are numeric and not derivable from the key.
+      // For the purpose of the URL, we'll try with a common default project ID like 10000 if the key is 'RIT' as a demo.
+      if (projectKey === 'RIT') return '10000';
+      // A better fallback is to just not send the PID and rely on other parameters.
+      return ''; 
+    };
+    
+    // Basic mapping. A real app might fetch these from Jira's API.
+    const getIssueTypeId = (typeName: string) => {
+      switch (typeName?.toLowerCase()) {
+          case 'story': return '10001';
+          case 'bug': return '10004';
+          case 'epic': return '10000';
+          case 'task':
+          default: return '10002';
+      }
+    }
+
+    // Basic mapping. A real app might fetch these from Jira's API.
+    const getPriorityId = (priorityName?: string) => {
+        switch (priorityName?.toLowerCase()) {
+            case 'highest': return '1';
+            case 'high': return '2';
+            case 'medium': return '3';
+            case 'low': return '4';
+            case 'lowest': return '5';
+            default: return '3'; // Default to Medium
+        }
+    }
+
     const createUrl = new URL(`${jiraUrl}/secure/CreateIssueDetails!init.jspa`);
-    createUrl.searchParams.set('pid', getProjectIdFromKey(ticketDetails.projectKey)); // Use PID if possible
+    const pid = getProjectIdFromKey(ticketDetails.projectKey);
+    if(pid) createUrl.searchParams.set('pid', pid);
+    createUrl.searchParams.set('projectKey', ticketDetails.projectKey); // Also pass projectKey
     createUrl.searchParams.set('issuetype', getIssueTypeId(ticketDetails.issueType));
     createUrl.searchParams.set('summary', ticketDetails.summary);
     createUrl.searchParams.set('description', ticketDetails.description);
@@ -116,8 +156,6 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
         createUrl.searchParams.set('priority', getPriorityId(ticketDetails.priority));
     }
     if (ticketDetails.assignee) {
-        // Jira uses -1 for "Automatic" which typically assigns to the project default. 
-        // Or you can pass a specific username. "me" is not a valid value for the URL so we pass an empty string.
         createUrl.searchParams.set('assignee', ticketDetails.assignee === 'me' ? '' : ticketDetails.assignee);
     }
 
@@ -125,41 +163,6 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
     setIsOpen(false);
   };
   
-  // This is a dummy function. A real app would need a mapping or an API call.
-  // For now, let's assume a common pattern that might work for some Jira instances.
-  const getProjectIdFromKey = (projectKey: string) => {
-    // This is a hack. Jira project IDs are numeric and not derivable from the key.
-    // However, CreateIssue.jspa sometimes works better with PID. We'll leave projectKey for CreateIssueDetails.
-    // This function is kept for clarity but we will use projectKey directly in another param for better chances of success.
-    // For the purpose of the URL, we'll try with a common default project ID like 10000 if the key is 'RIT' as a demo.
-    if (projectKey === 'RIT') return '10000';
-    // A better fallback is to just not send the PID and rely on projectKey.
-    // So let's just return a placeholder for now. The other params are more important.
-    return ''; 
-  };
-  
-  // Basic mapping. A real app might fetch these from Jira's API.
-  const getIssueTypeId = (typeName: string) => {
-    switch (typeName?.toLowerCase()) {
-        case 'story': return '10001';
-        case 'bug': return '10004';
-        case 'epic': return '10000';
-        case 'task':
-        default: return '10002';
-    }
-  }
-
-  // Basic mapping. A real app might fetch these from Jira's API.
-  const getPriorityId = (priorityName?: string) => {
-      switch (priorityName?.toLowerCase()) {
-          case 'highest': return '1';
-          case 'high': return '2';
-          case 'medium': return '3';
-          case 'low': return '4';
-          case 'lowest': return '5';
-          default: return '3'; // Default to Medium
-      }
-  }
 
   const handleDetailChange = (field: keyof TicketDetails, value: string) => {
       setTicketDetails(prev => ({ ...prev, [field]: value }));
@@ -206,6 +209,7 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
                     <Skeleton className="h-10 w-full" />
                     <Skeleton className="h-10 w-full" />
                     <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
                     <Skeleton className="h-24 w-full" />
                 </div>
             ) : (
@@ -224,15 +228,18 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="project-key" className="text-right">
-                    Project Key
+                    Project
                     </Label>
-                    <Input
-                    id="project-key"
-                    value={ticketDetails.projectKey}
-                    onChange={(e) => handleDetailChange('projectKey', e.target.value)}
-                    className="col-span-3"
-                    placeholder="e.g., PHOENIX"
-                    />
+                     <Select value={ticketDetails.projectKey} onValueChange={(value) => handleDetailChange('projectKey', value)}>
+                        <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder="Select a project" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {AVAILABLE_PROJECTS.map(proj => (
+                                <SelectItem key={proj} value={proj}>{proj}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="issue-type" className="text-right">
@@ -243,10 +250,9 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
                             <SelectValue placeholder="Select an issue type" />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="Task">Task</SelectItem>
-                            <SelectItem value="Bug">Bug</SelectItem>
-                            <SelectItem value="Story">Story</SelectItem>
-                            <SelectItem value="Epic">Epic</SelectItem>
+                            {AVAILABLE_ISSUE_TYPES.map(type => (
+                                <SelectItem key={type} value={type}>{type}</SelectItem>
+                            ))}
                         </SelectContent>
                     </Select>
                 </div>
