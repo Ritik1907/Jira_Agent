@@ -2,6 +2,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { Bot, Ticket, FileCode2, Loader2, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -205,7 +206,7 @@ export default function Home() {
       </div>
 
       <AlertDialog open={!!figmaUpdate} onOpenChange={() => setFigmaUpdate(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className="max-w-2xl">
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
                 <AlertTriangle className="text-primary" />
@@ -215,6 +216,18 @@ export default function Home() {
                 The Figma file "{figmaUpdate?.fileName || 'Unknown'}" was recently modified. Do you want to create a Jira ticket to track this update?
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {figmaUpdate?.imageUrl && (
+            <div className="my-4 rounded-md border">
+              <Image 
+                src={figmaUpdate.imageUrl} 
+                alt="Figma file preview" 
+                width={1200}
+                height={675}
+                className="rounded-md object-contain"
+                data-ai-hint="figma design"
+              />
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isCreatingTicket}>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleConfirmCreateTicket} disabled={isCreatingTicket}>

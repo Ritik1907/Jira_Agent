@@ -21,6 +21,7 @@ const FigmaCheckOutputSchema = z.object({
   message: z.string().describe('A message indicating the result of the check.'),
   fileName: z.string().optional().describe('The name of the Figma file.'),
   lastModified: z.string().optional().describe('The last modified timestamp of the file.'),
+  imageUrl: z.string().optional().describe('URL of the rendered figma page image.'),
 });
 export type FigmaCheckOutput = z.infer<typeof FigmaCheckOutputSchema>;
 
@@ -72,16 +73,15 @@ const checkFigmaFileFlow = ai.defineFlow(
     if (!FIGMA_API_KEY || !FIGMA_FILE_KEY) {
       throw new Error(`Missing Figma credentials in figma-jira-credentials.json`);
     }
+    const figmaHeaders = { 'X-Figma-Token': FIGMA_API_KEY };
 
-    const figmaApiUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}`;
-    const figmaResponse = await fetch(figmaApiUrl, {
-      headers: { 'X-Figma-Token': FIGMA_API_KEY },
-    });
+    const figmaFileUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}`;
+    const figmaFileResponse = await fetch(figmaFileUrl, { headers: figmaHeaders });
 
-    if (!figmaResponse.ok) {
-      throw new Error(`Figma API request failed: ${figmaResponse.statusText}`);
+    if (!figmaFileResponse.ok) {
+      throw new Error(`Figma file API request failed: ${figmaFileResponse.statusText}`);
     }
-    const figmaData = await figmaResponse.json();
+    const figmaData = await figmaFileResponse.json();
     const lastModified = figmaData.lastModified;
     const fileName = figmaData.name;
 
@@ -93,11 +93,25 @@ const checkFigmaFileFlow = ai.defineFlow(
       };
     }
 
+    // Get image render of the first canvas
+    let imageUrl: string | undefined;
+    const firstCanvasId = figmaData.document?.children?.[0]?.id;
+    if (firstCanvasId) {
+        const figmaImageUrl = `https://api.figma.com/v1/images/${FIGMA_FILE_KEY}?ids=${firstCanvasId}&format=png&scale=0.5`;
+        const figmaImageResponse = await fetch(figmaImageUrl, { headers: figmaHeaders });
+        if(figmaImageResponse.ok) {
+            const imageData = await figmaImageResponse.json();
+            imageUrl = imageData.images?.[firstCanvasId];
+        }
+    }
+
+
     return {
       updateDetected: true,
       message: `Figma file "${fileName}" has been updated.`,
       fileName,
       lastModified,
+      imageUrl,
     };
   }
 );
