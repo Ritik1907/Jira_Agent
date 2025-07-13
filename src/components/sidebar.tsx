@@ -33,6 +33,7 @@ export function Sidebar({
 
       <div className="space-y-4">
         <h3 className="text-md font-semibold">Jira Settings</h3>
+        <p className="text-xs text-muted-foreground">Used for JQL Converter, Explainer, and Bulk Actions.</p>
         <Separator />
         <div className="space-y-2">
           <Label htmlFor="jira-url">Jira URL</Label>
@@ -62,6 +63,9 @@ export function Sidebar({
             onChange={(e) => setJiraApiToken(e.target.value)}
           />
         </div>
+        <p className="text-xs text-muted-foreground pt-4">
+          Note: The "Check Figma Changes" feature uses separate credentials configured on the server.
+        </p>
       </div>
     </aside>
   );
