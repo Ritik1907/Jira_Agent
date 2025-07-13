@@ -27,22 +27,35 @@ interface CreateTicketDialogProps {
   onJiraUrlChange: (url: string) => void;
 }
 
+interface TicketDetails {
+  projectKey: string;
+  summary: string;
+  description: string;
+  issueType: string;
+  priority?: string;
+  assignee?: string;
+}
+
 export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange }: CreateTicketDialogProps) {
   const [prompt, setPrompt] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [projectKey, setProjectKey] = useState('');
-  const [summary, setSummary] = useState('');
-  const [description, setDescription] = useState('');
-  const [issueType, setIssueType] = useState('Task');
+  const [ticketDetails, setTicketDetails] = useState<TicketDetails>({
+    projectKey: '',
+    summary: '',
+    description: '',
+    issueType: 'Task',
+  });
   const { toast } = useToast();
 
   useEffect(() => {
     if (isOpen) {
         setPrompt('');
-        setProjectKey('');
-        setSummary('');
-        setDescription('');
-        setIssueType('Task');
+        setTicketDetails({
+            projectKey: '',
+            summary: '',
+            description: '',
+            issueType: 'Task',
+        });
         setIsAnalyzing(false);
     }
   }, [isOpen]);
@@ -51,17 +64,23 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
     if (!prompt.trim()) return;
 
     setIsAnalyzing(true);
-    setProjectKey('');
-    setSummary('');
-    setDescription('');
-    setIssueType('Task');
+    setTicketDetails({
+        projectKey: '',
+        summary: '',
+        description: '',
+        issueType: 'Task',
+    });
 
     try {
         const result = await createTicketFromPrompt({ prompt });
-        setProjectKey(result.projectKey);
-        setSummary(result.summary);
-        setDescription(result.description);
-        setIssueType(result.issueType);
+        setTicketDetails({
+            projectKey: result.projectKey,
+            summary: result.summary,
+            description: result.description,
+            issueType: result.issueType,
+            priority: result.priority,
+            assignee: result.assignee,
+        });
         toast({
             title: "Analysis Complete",
             description: "Ticket details have been populated below."
@@ -79,7 +98,7 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
   };
 
   const handleCreateTicket = () => {
-    if (!jiraUrl || !projectKey || !summary) {
+    if (!jiraUrl || !ticketDetails.projectKey || !ticketDetails.summary) {
       toast({
         title: 'Missing Information',
         description: 'Please fill in Jira URL, Project Key, and Summary.',
@@ -89,10 +108,19 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
     }
 
     const createUrl = new URL(`${jiraUrl}/secure/CreateIssueDetails!init.jspa`);
-    createUrl.searchParams.set('projectKey', projectKey);
-    createUrl.searchParams.set('issuetype', getIssueTypeId(issueType));
-    createUrl.searchParams.set('summary', summary);
-    createUrl.searchParams.set('description', description);
+    createUrl.searchParams.set('projectKey', ticketDetails.projectKey);
+    createUrl.searchParams.set('issuetype', getIssueTypeId(ticketDetails.issueType));
+    createUrl.searchParams.set('summary', ticketDetails.summary);
+    createUrl.searchParams.set('description', ticketDetails.description);
+    if (ticketDetails.priority) {
+        createUrl.searchParams.set('priority', getPriorityId(ticketDetails.priority));
+    }
+    if (ticketDetails.assignee) {
+        // Jira uses -1 for "Automatic" which typically assigns to the project default. 
+        // Or you can pass a specific username. "me" is not a valid value for the URL.
+        createUrl.searchParams.set('assignee', ticketDetails.assignee === 'me' ? '' : ticketDetails.assignee);
+    }
+
 
     window.open(createUrl.toString(), '_blank');
     setIsOpen(false);
@@ -107,6 +135,22 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
         case 'task':
         default: return '10002';
     }
+  }
+
+  // Basic mapping. A real app might fetch these from Jira's API.
+  const getPriorityId = (priorityName: string) => {
+      switch (priorityName.toLowerCase()) {
+          case 'highest': return '1';
+          case 'high': return '2';
+          case 'medium': return '3';
+          case 'low': return '4';
+          case 'lowest': return '5';
+          default: return '3'; // Default to Medium
+      }
+  }
+
+  const handleDetailChange = (field: keyof TicketDetails, value: string) => {
+      setTicketDetails(prev => ({ ...prev, [field]: value }));
   }
 
   return (
@@ -172,8 +216,8 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
                     </Label>
                     <Input
                     id="project-key"
-                    value={projectKey}
-                    onChange={(e) => setProjectKey(e.target.value)}
+                    value={ticketDetails.projectKey}
+                    onChange={(e) => handleDetailChange('projectKey', e.target.value)}
                     className="col-span-3"
                     placeholder="e.g., PHOENIX"
                     />
@@ -182,7 +226,7 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
                     <Label htmlFor="issue-type" className="text-right">
                     Issue Type
                     </Label>
-                    <Select value={issueType} onValueChange={setIssueType}>
+                    <Select value={ticketDetails.issueType} onValueChange={(value) => handleDetailChange('issueType', value)}>
                         <SelectTrigger className="col-span-3">
                             <SelectValue placeholder="Select an issue type" />
                         </SelectTrigger>
@@ -200,8 +244,8 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
                     </Label>
                     <Input
                     id="summary"
-                    value={summary}
-                    onChange={(e) => setSummary(e.target.value)}
+                    value={ticketDetails.summary}
+                    onChange={(e) => handleDetailChange('summary', e.target.value)}
                     className="col-span-3"
                     placeholder="Ticket summary"
                     />
@@ -212,8 +256,8 @@ export function CreateTicketDialog({ isOpen, setIsOpen, jiraUrl, onJiraUrlChange
                     </Label>
                     <Textarea
                     id="description"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    value={ticketDetails.description}
+                    onChange={(e) => handleDetailChange('description', e.target.value)}
                     className="col-span-3"
                     placeholder="Optional ticket description"
                     rows={4}
