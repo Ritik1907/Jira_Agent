@@ -11,10 +11,6 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { config } from 'dotenv';
-
-// Load environment variables from .env file
-config();
 
 // Define schema for the output
 const FigmaCheckOutputSchema = z.object({
