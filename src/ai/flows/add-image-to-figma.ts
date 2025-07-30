@@ -37,22 +37,26 @@ async function dataUriToUint8Array(dataURI: string) {
     return new Uint8Array(await blob.arrayBuffer());
 }
 
-const figmaApiPost = async (apiKey: string, url: string, body: object) => {
+const figmaApiRequest = async (method: 'GET' | 'POST', apiKey: string, url: string, body?: object) => {
     const response = await fetch(url, {
-        method: 'POST',
+        method,
         headers: {
             'X-Figma-Token': apiKey,
-            'Content-Type': 'application/json',
+            ...(body && { 'Content-Type': 'application/json' }),
         },
-        body: JSON.stringify(body),
+        ...(body && { body: JSON.stringify(body) }),
     });
     if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Figma API Error (${response.status}): ${errorText}`);
     }
-    return response.json();
+    // Handle cases with no JSON response body (like a 204 No Content)
+    const contentType = response.headers.get('content-type');
+    if (contentType && contentType.includes('application/json')) {
+        return response.json();
+    }
+    return {};
 }
-
 
 const addImageToFigmaFlow = ai.defineFlow(
   {
@@ -68,13 +72,20 @@ const addImageToFigmaFlow = ai.defineFlow(
     
     try {
         // Step 1: Get the upload URL for our image from Figma
+        // This is a POST request to tell Figma we want to upload an image.
         const getImageUploadUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}/images`;
-        const { images: imageUploadData } = await figmaApiPost(FIGMA_API_KEY, getImageUploadUrl, {
+        const { images: imageUploadData } = await figmaApiRequest('POST', FIGMA_API_KEY, getImageUploadUrl, {
             format: 'PNG',
             contents_only: true,
         });
+
+        // The API returns a map of image refs to upload URLs. We only asked for one.
         const imageRef = Object.keys(imageUploadData)[0];
         const uploadUrl = imageUploadData[imageRef];
+
+        if (!uploadUrl) {
+            throw new Error("Figma did not provide an image upload URL.");
+        }
 
         // Step 2: Upload the actual image data to the URL Figma gave us
         const imageBytes = await dataUriToUint8Array(imageUrl);
@@ -86,8 +97,7 @@ const addImageToFigmaFlow = ai.defineFlow(
 
         // Step 3: Get the document to find the first page
         const fileUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}`;
-        const fileResponse = await fetch(fileUrl, { headers: { 'X-Figma-Token': FIGMA_API_KEY } });
-        const fileData = await fileResponse.json();
+        const fileData = await figmaApiRequest('GET', FIGMA_API_KEY, fileUrl);
         const firstPageNodeId = fileData.document.children[0]?.id;
 
         if (!firstPageNodeId) {
@@ -97,7 +107,7 @@ const addImageToFigmaFlow = ai.defineFlow(
         // Step 4: Create a rectangle on the canvas and apply the uploaded image as its fill
         const postContentUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}/nodes`;
         const nodeId = randomUUID();
-        const result = await figmaApiPost(FIGMA_API_KEY, postContentUrl, {
+        const result = await figmaApiRequest('POST', FIGMA_API_KEY, postContentUrl, {
             nodes: [{
                 id: nodeId,
                 type: 'RECTANGLE',
@@ -128,7 +138,7 @@ const addImageToFigmaFlow = ai.defineFlow(
         console.error("Figma Upload Flow Error:", e);
         return {
             success: false,
-            message: `Failed to upload to Figma: ${error}`,
+            message: `Failed to upload to Figma. ${error}`,
         };
     }
   }
