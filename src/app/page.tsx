@@ -20,6 +20,7 @@ import { checkFigmaAndCreateTicket } from '@/ai/flows/check-figma-file';
 import type { FigmaCheckAndCreateOutput } from '@/ai/flows/check-figma-file';
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
+import { FigmaDesignerTab } from '@/components/figma-designer-tab';
 
 export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
@@ -118,14 +119,15 @@ export default function Home() {
               <div className="mx-auto max-w-4xl">
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-2xl">Jira Tools</CardTitle>
+                    <CardTitle className="text-2xl">Jira & Figma Tools</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <Tabs defaultValue="converter" className="w-full">
-                      <TabsList className="grid w-full grid-cols-5">
+                      <TabsList className="grid w-full grid-cols-6">
                         <TabsTrigger value="converter">Converter</TabsTrigger>
                         <TabsTrigger value="explainer">Explainer</TabsTrigger>
                         <TabsTrigger value="bulk-actions">Bulk Actions</TabsTrigger>
+                        <TabsTrigger value="designer">Designer</TabsTrigger>
                         <TabsTrigger value="favorites">Favorites</TabsTrigger>
                         <TabsTrigger value="history">History</TabsTrigger>
                       </TabsList>
@@ -148,6 +150,9 @@ export default function Home() {
                           jiraEmail={jiraEmail}
                           jiraApiToken={jiraApiToken}
                         />
+                      </TabsContent>
+                      <TabsContent value="designer">
+                        <FigmaDesignerTab />
                       </TabsContent>
                       <TabsContent value="favorites">
                         <FavoritesTab
