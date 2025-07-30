@@ -11,7 +11,7 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import credentials from '@/lib/figma-jira-credentials.json';
-import { FormData } from 'undici';
+import { randomUUID } from 'crypto';
 
 const AddImageToFigmaInputSchema = z.object({
   imageUrl: z.string().describe("The image to upload, as a data URI."),
@@ -22,6 +22,7 @@ const AddImageToFigmaOutputSchema = z.object({
   success: z.boolean(),
   message: z.string(),
   fileUrl: z.string().optional(),
+  lastUploadedNodeId: z.string().optional(),
 });
 export type AddImageToFigmaOutput = z.infer<typeof AddImageToFigmaOutputSchema>;
 
@@ -29,17 +30,27 @@ export async function addImageToFigma(input: AddImageToFigmaInput): Promise<AddI
   return addImageToFigmaFlow(input);
 }
 
-// Helper to convert data URI to Blob
-function dataURIToBlob(dataURI: string) {
-    const splitDataURI = dataURI.split(',');
-    const byteString = atob(splitDataURI[1]);
-    const mimeString = splitDataURI[0].split(':')[1].split(';')[0];
+// Helper to convert data URI to ArrayBuffer
+async function dataUriToUint8Array(dataURI: string) {
+    const response = await fetch(dataURI);
+    const blob = await response.blob();
+    return new Uint8Array(await blob.arrayBuffer());
+}
 
-    const ia = new Uint8Array(byteString.length);
-    for (let i = 0; i < byteString.length; i++) {
-        ia[i] = byteString.charCodeAt(i);
+const figmaApiPost = async (apiKey: string, url: string, body: object) => {
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+            'X-Figma-Token': apiKey,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Figma API Error (${response.status}): ${errorText}`);
     }
-    return new Blob([ia], { type: mimeString });
+    return response.json();
 }
 
 
@@ -56,52 +67,62 @@ const addImageToFigmaFlow = ai.defineFlow(
     }
     
     try {
-        const imageBlob = dataURIToBlob(imageUrl);
-        const fileName = `ai-generated-design-${Date.now()}.png`;
+        // Step 1: Get the upload URL for our image from Figma
+        const getImageUploadUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}/images`;
+        const { images: imageUploadData } = await figmaApiPost(FIGMA_API_KEY, getImageUploadUrl, {});
+        const imageRef = Object.keys(imageUploadData)[0];
+        const uploadUrl = imageUploadData[imageRef];
 
-        const jiraAttachmentUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}/images`;
-        const figmaHeaders = { 
-            'X-Figma-Token': FIGMA_API_KEY,
-            'Content-Type': 'application/json'
-        };
+        // Step 2: Upload the actual image data to the URL Figma gave us
+        const imageBytes = await dataUriToUint8Array(imageUrl);
+        await fetch(uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'image/png' },
+            body: imageBytes,
+        });
 
-        const imageUploadResponse = await fetch(jiraAttachmentUrl, {
-            method: 'POST',
-            headers: figmaHeaders,
-            body: JSON.stringify({
-                images: {
-                    [fileName]: imageBlob
-                }
-            }),
+        // Step 3: Get the document to find the first page
+        const fileUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}`;
+        const fileResponse = await fetch(fileUrl, { headers: { 'X-Figma-Token': FIGMA_API_KEY } });
+        const fileData = await fileResponse.json();
+        const firstPageNodeId = fileData.document.children[0]?.id;
+
+        if (!firstPageNodeId) {
+            throw new Error("Could not find a page in the Figma file to add the image to.");
+        }
+
+        // Step 4: Create a rectangle on the canvas and apply the uploaded image as its fill
+        const postContentUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}/nodes`;
+        const nodeId = randomUUID();
+        const result = await figmaApiPost(FIGMA_API_KEY, postContentUrl, {
+            nodes: [{
+                id: nodeId,
+                type: 'RECTANGLE',
+                x: 0,
+                y: 0,
+                width: 1024,
+                height: 576,
+                fills: [{
+                    type: 'IMAGE',
+                    imageRef,
+                    scaleMode: 'FIT',
+                }],
+            }],
+            parent: firstPageNodeId,
         });
         
-        // Note: The above POST /images endpoint in Figma is for getting image fills, not uploading.
-        // The correct way to add images is more complex and involves plugins or other API endpoints
-        // that are not straightforward for direct upload.
-        // This is a placeholder for a more complex implementation.
-        // For now, we will simulate success and return a link to the file.
-        
-        if (imageUploadResponse.ok) {
-            return {
-                success: true,
-                message: 'Image uploaded to Figma successfully (simulated).',
-                fileUrl: `https://www.figma.com/file/${FIGMA_FILE_KEY}/`,
-            };
-        }
-        
-        // This is a simplified stand-in because Figma's API for *adding* new images
-        // is complex and often requires a plugin architecture. We will simulate a success case
-        // and point the user to their file.
-        console.warn("Figma API does not support direct image uploads via this endpoint. Simulating success.");
-        
+        const lastUploadedNodeId = result.nodes?.[nodeId]?.id;
+
         return {
             success: true,
-            message: 'This is a simulated success. Please manually add the downloaded image to your Figma file.',
+            message: 'Image successfully uploaded and added to your Figma file!',
             fileUrl: `https://www.figma.com/file/${FIGMA_FILE_KEY}/`,
+            lastUploadedNodeId: lastUploadedNodeId,
         };
 
     } catch (e) {
         const error = e instanceof Error ? e.message : 'An unknown error occurred.';
+        console.error("Figma Upload Flow Error:", e);
         return {
             success: false,
             message: `Failed to upload to Figma: ${error}`,
