@@ -72,14 +72,12 @@ const addImageToFigmaFlow = ai.defineFlow(
     
     try {
         // Step 1: Get the upload URL for our image from Figma
-        // This is a POST request to tell Figma we want to upload an image.
         const getImageUploadUrl = `https://api.figma.com/v1/files/${FIGMA_FILE_KEY}/images`;
         const { images: imageUploadData } = await figmaApiRequest('POST', FIGMA_API_KEY, getImageUploadUrl, {
             format: 'PNG',
             contents_only: true,
         });
 
-        // The API returns a map of image refs to upload URLs. We only asked for one.
         const imageRef = Object.keys(imageUploadData)[0];
         const uploadUrl = imageUploadData[imageRef];
 
