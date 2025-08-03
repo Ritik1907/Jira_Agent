@@ -95,7 +95,7 @@ export default function Home() {
             <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6">
               <div className="flex items-center gap-2">
                 <Bot className="h-7 w-7 text-primary" />
-                <h1 className="text-xl font-bold tracking-tight">JQL Agent</h1>
+                <h1 className="text-xl font-bold tracking-tight transition-all duration-300 hover:text-primary hover:scale-105 cursor-pointer">JQL Agent</h1>
               </div>
               <div className="flex items-center gap-2">
                 <VoiceAssistant />
