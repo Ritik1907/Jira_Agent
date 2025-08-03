@@ -21,7 +21,7 @@ import { useFirestoreChat } from '@/hooks/use-firestore-chat';
 
 type AssistantStatus = 'idle' | 'listening' | 'processing' | 'speaking' | 'confirming';
 
-const WELCOME_MESSAGE = "Hi! I’m your smart assistant. You can ask me anything like opening a task, checking updates, or giving design feedback.";
+const WELCOME_MESSAGE = "Hi Ritik! I’m your smart assistant. You can ask me anything like opening a task, checking updates, or giving design feedback.";
 
 const AssistantAvatar = ({ status }: { status: AssistantStatus }) => {
     const getFaceComponent = () => {
@@ -236,7 +236,7 @@ export function VoiceAssistant() {
   const playWelcomeMessage = useCallback(async () => {
     setStatus('processing');
     try {
-      const result = await voiceAssistant("Introduce yourself with a welcome message.");
+      const result = await voiceAssistant("Introduce yourself with a welcome message for Ritik.");
       addMessage({ role: 'assistant', content: WELCOME_MESSAGE }, true);
       setStatus('speaking');
 
@@ -297,8 +297,9 @@ export function VoiceAssistant() {
 
   return (
     <>
-      <Button onClick={() => setIsOpen(true)} variant="outline" size="icon" aria-label="Open Voice Assistant">
-        <Mic className="h-4 w-4" />
+      <Button onClick={() => setIsOpen(true)} variant="outline">
+        <Mic className="mr-2 h-4 w-4" />
+        Voice Assistant
       </Button>
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="sm:max-w-lg md:max-w-xl flex flex-col h-[70vh]">
