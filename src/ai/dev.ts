@@ -6,3 +6,4 @@ import '@/ai/flows/create-ticket-from-prompt.ts';
 import '@/ai/flows/check-figma-file.ts';
 import '@/ai/flows/create-figma-design.ts';
 import '@/ai/flows/add-image-to-figma.ts';
+import '@/ai/flows/voice-assistant.ts';

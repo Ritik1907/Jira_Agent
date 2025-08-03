@@ -21,6 +21,7 @@ import type { FigmaCheckAndCreateOutput } from '@/ai/flows/check-figma-file';
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { FigmaDesignerTab } from '@/components/figma-designer-tab';
+import { VoiceAssistant } from '@/components/voice-assistant';
 
 export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
@@ -97,6 +98,7 @@ export default function Home() {
                 <h1 className="text-xl font-bold tracking-tight">JQL Agent</h1>
               </div>
               <div className="flex items-center gap-2">
+                <VoiceAssistant />
                 <Button onClick={handleCheckFigmaAndCreateTicket} variant="outline" disabled={isCheckingFigma}>
                   {isCheckingFigma ? (
                     <Loader2 className="mr-2 animate-spin" />
