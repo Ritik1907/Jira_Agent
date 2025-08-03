@@ -24,34 +24,73 @@ type AssistantStatus = 'idle' | 'listening' | 'processing' | 'speaking' | 'confi
 const WELCOME_MESSAGE = "Hi! I’m your smart assistant. You can ask me anything like opening a task, checking updates, or giving design feedback.";
 
 const AssistantAvatar = ({ status }: { status: AssistantStatus }) => {
-  const getAvatarContent = () => {
-    switch (status) {
-      case 'listening':
-        return '👂';
-      case 'processing':
-        return '🤔';
-      case 'speaking':
-        return '😄';
-      case 'confirming':
-        return '🤨';
-      default:
-        return '🙂';
-    }
-  };
+    const getFaceComponent = () => {
+        const baseProps = { className: "w-24 h-24 text-primary transition-all duration-300" };
+        switch (status) {
+            case 'listening':
+                return (
+                    <svg {...baseProps} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="50" cy="50" r="45" className="stroke-current" strokeWidth="4"/>
+                        <circle cx="35" cy="45" r="5" fill="currentColor"/>
+                        <circle cx="65" cy="45" r="5" fill="currentColor"/>
+                        <path d="M35 65 Q50 75 65 65" stroke="currentColor" strokeWidth="4" className="transition-all duration-300" />
+                        <path d="M85 40 a10 10 0 0 1 0 20" stroke="currentColor" strokeWidth="3" className="opacity-50 animate-pulse" />
+                        <path d="M90 35 a15 15 0 0 1 0 30" stroke="currentColor" strokeWidth="2" className="opacity-50 animate-pulse delay-200" />
+                    </svg>
+                );
+            case 'processing':
+                return (
+                    <svg {...baseProps} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="50" cy="50" r="45" className="stroke-current" strokeWidth="4"/>
+                        <path d="M30 45 Q35 40 40 45" stroke="currentColor" strokeWidth="4" />
+                        <path d="M60 45 Q65 50 70 45" stroke="currentColor" strokeWidth="4" />
+                        <line x1="45" y1="65" x2="55" y2="65" stroke="currentColor" strokeWidth="4" />
+                    </svg>
+                );
+            case 'speaking':
+                 return (
+                    <svg {...baseProps} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="50" cy="50" r="45" className="stroke-current" strokeWidth="4"/>
+                        <circle cx="35" cy="45" r="5" fill="currentColor"/>
+                        <circle cx="65" cy="45" r="5" fill="currentColor"/>
+                        <ellipse cx="50" cy="70" rx="15" ry="8" fill="currentColor" className="animate-pulse" />
+                    </svg>
+                );
+            case 'confirming':
+                return (
+                    <svg {...baseProps} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="50" cy="50" r="45" className="stroke-current" strokeWidth="4"/>
+                        <circle cx="35" cy="45" r="5" fill="currentColor"/>
+                        <circle cx="65" cy="45" r="5" fill="currentColor"/>
+                        <path d="M30 35 Q35 30 40 35" stroke="currentColor" strokeWidth="4" className="transition-all duration-300" />
+                        <path d="M40 65 Q50 60 60 65" stroke="currentColor" strokeWidth="4" />
+                    </svg>
+                );
+            case 'idle':
+            default:
+                return (
+                    <svg {...baseProps} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="50" cy="50" r="45" className="stroke-current" strokeWidth="4"/>
+                        <circle cx="35" cy="45" r="5" fill="currentColor"/>
+                        <circle cx="65" cy="45" r="5" fill="currentColor"/>
+                        <path d="M35 65 Q50 75 65 65" stroke="currentColor" strokeWidth="4" />
+                    </svg>
+                );
+        }
+    };
 
-  return (
-    <div className="flex justify-center items-center h-24 mb-4">
-        <div
-            className={cn(
-                'text-6xl transition-transform duration-300 ease-in-out',
-                status === 'listening' && 'animate-pulse',
-                status === 'speaking' && 'scale-110'
-            )}
-        >
-            {getAvatarContent()}
+    return (
+        <div className="flex justify-center items-center h-24 mb-4">
+            <div
+                className={cn(
+                    'transition-transform duration-300 ease-in-out',
+                    status === 'speaking' && 'scale-110'
+                )}
+            >
+                {getFaceComponent()}
+            </div>
         </div>
-    </div>
-  );
+    );
 };
 
 
