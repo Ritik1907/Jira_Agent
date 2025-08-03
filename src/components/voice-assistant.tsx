@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { voiceAssistant } from '@/ai/flows/voice-assistant';
+import { textToSpeech } from '@/ai/flows/text-to-speech';
 import type { ChatMessage } from '@/lib/types';
 import { ScrollArea } from './ui/scroll-area';
 import { cn } from '@/lib/utils';
@@ -235,9 +236,9 @@ export function VoiceAssistant() {
 
   const playWelcomeMessage = useCallback(async () => {
     setStatus('processing');
+    addMessage({ role: 'assistant', content: WELCOME_MESSAGE }, true);
     try {
-      const result = await voiceAssistant("Introduce yourself with a welcome message for Ritik.");
-      addMessage({ role: 'assistant', content: WELCOME_MESSAGE }, true);
+      const result = await textToSpeech(WELCOME_MESSAGE);
       setStatus('speaking');
 
       if (audioRef.current) {
@@ -249,10 +250,14 @@ export function VoiceAssistant() {
       }
     } catch(e) {
        console.error("Failed to play welcome message", e);
-       addMessage({ role: 'assistant', content: WELCOME_MESSAGE }, true);
+       toast({
+         title: "Welcome Message Failed",
+         description: "Could not generate welcome message audio.",
+         variant: "destructive",
+       });
        setStatus('idle');
     }
-  }, [addMessage]);
+  }, [addMessage, toast]);
 
 
   useEffect(() => {
@@ -298,7 +303,7 @@ export function VoiceAssistant() {
   return (
     <>
       <Button onClick={() => setIsOpen(true)} variant="outline">
-        <Mic className="mr-2 h-4 w-4" />
+        <Mic className="mr-2" />
         Voice Assistant
       </Button>
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
