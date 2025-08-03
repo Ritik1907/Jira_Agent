@@ -23,6 +23,36 @@ type AssistantStatus = 'idle' | 'listening' | 'processing' | 'speaking';
 
 const WELCOME_MESSAGE = "Hi! I’m your smart assistant. You can ask me anything like opening a task, checking updates, or giving design feedback.";
 
+const AssistantAvatar = ({ status }: { status: AssistantStatus }) => {
+  const getAvatarContent = () => {
+    switch (status) {
+      case 'listening':
+        return '👂';
+      case 'processing':
+        return '🤔';
+      case 'speaking':
+        return '😄';
+      default:
+        return '🙂';
+    }
+  };
+
+  return (
+    <div className="flex justify-center items-center h-24 mb-4">
+        <div
+            className={cn(
+                'text-6xl transition-transform duration-300 ease-in-out',
+                status === 'listening' && 'animate-pulse',
+                status === 'speaking' && 'scale-110'
+            )}
+        >
+            {getAvatarContent()}
+        </div>
+    </div>
+  );
+};
+
+
 export function VoiceAssistant() {
   const [isOpen, setIsOpen] = useState(false);
   const [status, setStatus] = useState<AssistantStatus>('idle');
@@ -216,8 +246,10 @@ export function VoiceAssistant() {
             <DialogTitle>Voice Assistant</DialogTitle>
             <DialogDescription>{getStatusText()}</DialogDescription>
           </DialogHeader>
+          
+          <AssistantAvatar status={status} />
 
-          <ScrollArea className="flex-1 -mx-6 px-6">
+          <ScrollArea className="flex-1 -mx-6 px-6 border-t pt-4">
             <div className="space-y-4 py-4">
               {messages.map((message) => (
                 <div key={message.id} className={cn(
