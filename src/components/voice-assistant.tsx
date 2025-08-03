@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
-import { Mic, MicOff, Loader2, Bot, User } from 'lucide-react';
+import { Mic, MicOff, Loader2, Bot, User, Check, X } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -19,7 +19,7 @@ import { ScrollArea } from './ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { useFirestoreChat } from '@/hooks/use-firestore-chat';
 
-type AssistantStatus = 'idle' | 'listening' | 'processing' | 'speaking';
+type AssistantStatus = 'idle' | 'listening' | 'processing' | 'speaking' | 'confirming';
 
 const WELCOME_MESSAGE = "Hi! I’m your smart assistant. You can ask me anything like opening a task, checking updates, or giving design feedback.";
 
@@ -32,6 +32,8 @@ const AssistantAvatar = ({ status }: { status: AssistantStatus }) => {
         return '🤔';
       case 'speaking':
         return '😄';
+      case 'confirming':
+        return '🤨';
       default:
         return '🙂';
     }
@@ -57,6 +59,7 @@ export function VoiceAssistant() {
   const [isOpen, setIsOpen] = useState(false);
   const [status, setStatus] = useState<AssistantStatus>('idle');
   const [interimTranscript, setInterimTranscript] = useState('');
+  const [actionUrl, setActionUrl] = useState<string | null>(null);
   
   const { messages, addMessage, isLoading: isChatLoading } = useFirestoreChat();
 
@@ -65,6 +68,13 @@ export function VoiceAssistant() {
   const wakeUpTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const { toast } = useToast();
+  
+  const stopListening = useCallback(() => {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
+      setStatus('idle');
+  }, []);
 
   const handleAiInteraction = useCallback(async (text: string) => {
     if (!text) {
@@ -74,19 +84,28 @@ export function VoiceAssistant() {
 
     addMessage({ role: 'user', content: text });
     setStatus('processing');
+    setActionUrl(null); // Clear previous action
 
     try {
       const result = await voiceAssistant(text);
       addMessage({ role: 'assistant', content: result.text });
-      setStatus('speaking');
+      
+      if (result.actionUrl) {
+          setActionUrl(result.actionUrl);
+          setStatus('confirming');
+      } else {
+          setStatus('speaking');
+      }
       
       if (audioRef.current) {
         audioRef.current.src = result.audio;
         audioRef.current.play();
         audioRef.current.onended = () => {
-          // After speaking, go back to listening automatically
-          setStatus('listening');
-          recognitionRef.current?.start();
+          // After speaking, go back to listening automatically, unless we need confirmation
+          if (status !== 'confirming') {
+            setStatus('listening');
+            recognitionRef.current?.start();
+          }
         };
       }
 
@@ -100,14 +119,7 @@ export function VoiceAssistant() {
       });
       setStatus('idle');
     }
-  }, [addMessage, toast]);
-  
-  const stopListening = useCallback(() => {
-      if (recognitionRef.current) {
-        recognitionRef.current.stop();
-      }
-      setStatus('idle');
-  }, []);
+  }, [addMessage, toast, status]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -116,7 +128,7 @@ export function VoiceAssistant() {
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         recognitionRef.current = new SpeechRecognition();
         const recognition = recognitionRef.current;
-        recognition.continuous = true; // Keep listening even after a pause
+        recognition.continuous = true;
         recognition.lang = 'en-US';
         recognition.interimResults = true;
 
@@ -136,10 +148,22 @@ export function VoiceAssistant() {
             if (finalTranscript) {
                 const trimmedTranscript = finalTranscript.trim().toLowerCase();
                 setInterimTranscript('');
-                recognition.stop(); // Stop to process this command
+                recognition.stop();
 
                 if (trimmedTranscript === 'stop listening') {
                   stopListening();
+                  return;
+                }
+                
+                if (status === 'confirming') {
+                    if (trimmedTranscript === 'yes' && actionUrl) {
+                        window.open(actionUrl, '_blank');
+                        setActionUrl(null);
+                        addMessage({ role: 'assistant', content: "Great! I've opened that for you." });
+                    } else {
+                        addMessage({ role: 'assistant', content: "Okay, I've cancelled the action." });
+                    }
+                    setStatus('idle');
                 } else {
                   handleAiInteraction(trimmedTranscript);
                 }
@@ -160,28 +184,24 @@ export function VoiceAssistant() {
         };
 
         recognition.onend = () => {
-            // This will be called when stop() is invoked or on error.
-            // We'll restart it explicitly when needed.
             if (status === 'listening') {
               setStatus('idle');
             }
         };
     }
-  }, [isOpen, toast, handleAiInteraction, status, stopListening]);
+  }, [isOpen, toast, handleAiInteraction, status, stopListening, actionUrl, addMessage]);
 
-  // Welcome message logic
   const playWelcomeMessage = useCallback(async () => {
     setStatus('processing');
     try {
       const result = await voiceAssistant("Introduce yourself with a welcome message.");
-      addMessage({ role: 'assistant', content: WELCOME_MESSAGE }, true); // Don't save welcome to DB
+      addMessage({ role: 'assistant', content: WELCOME_MESSAGE }, true);
       setStatus('speaking');
 
       if (audioRef.current) {
         audioRef.current.src = result.audio;
         audioRef.current.play();
         audioRef.current.onended = () => {
-          // After welcome, start listening for the first command
           toggleListening();
         };
       }
@@ -195,15 +215,12 @@ export function VoiceAssistant() {
 
   useEffect(() => {
     if (isOpen) {
-      // Clear previous state when dialog opens
       setInterimTranscript('');
-      // Use a timeout to allow the dialog to render before playing audio
       wakeUpTimeoutRef.current = setTimeout(() => {
         playWelcomeMessage();
       }, 500);
 
     } else {
-      // Cleanup on close
       stopListening();
       if (wakeUpTimeoutRef.current) clearTimeout(wakeUpTimeoutRef.current);
       if (audioRef.current) {
@@ -218,7 +235,7 @@ export function VoiceAssistant() {
 
 
   const toggleListening = () => {
-    if (status === 'listening') {
+    if (status === 'listening' || status === 'confirming') {
       stopListening();
     } else {
       setInterimTranscript('');
@@ -231,6 +248,7 @@ export function VoiceAssistant() {
         case 'listening': return 'Listening...';
         case 'processing': return 'Thinking...';
         case 'speaking': return 'Speaking...';
+        case 'confirming': return 'Awaiting your confirmation... Say "yes" or "no".';
         default: return 'Click the button to start speaking.';
     }
   }
@@ -286,16 +304,27 @@ export function VoiceAssistant() {
           </ScrollArea>
           
           <DialogFooter className="sm:justify-center border-t -mx-6 px-6 pt-4">
-            <Button
-              size="lg"
-              variant={status === 'listening' ? 'destructive' : 'default'}
-              onClick={toggleListening}
-              className="w-48"
-              disabled={status === 'processing' || status === 'speaking' || isChatLoading}
-            >
-              {status === 'listening' ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
-              {status === 'listening' ? 'Stop Listening' : 'Start Listening'}
-            </Button>
+            {status === 'confirming' ? (
+                <div className="flex gap-4">
+                    <Button size="lg" variant="default" className="w-36 bg-green-600 hover:bg-green-700" onClick={() => handleAiInteraction('yes')}>
+                        <Check className="mr-2"/> Yes
+                    </Button>
+                     <Button size="lg" variant="destructive" className="w-36" onClick={() => handleAiInteraction('no')}>
+                        <X className="mr-2"/> No
+                    </Button>
+                </div>
+            ) : (
+                <Button
+                size="lg"
+                variant={status === 'listening' ? 'destructive' : 'default'}
+                onClick={toggleListening}
+                className="w-48"
+                disabled={status === 'processing' || status === 'speaking' || isChatLoading}
+                >
+                {status === 'listening' ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
+                {status === 'listening' ? 'Stop Listening' : 'Start Listening'}
+                </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
