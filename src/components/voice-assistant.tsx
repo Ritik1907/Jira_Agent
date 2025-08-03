@@ -356,16 +356,29 @@ export function VoiceAssistant() {
                     </Button>
                 </div>
             ) : (
+              <div className="flex gap-4">
                 <Button
-                size="lg"
-                variant={status === 'listening' ? 'destructive' : 'default'}
-                onClick={toggleListening}
-                className="w-48"
-                disabled={status === 'processing' || status === 'speaking' || isChatLoading}
-                >
-                {status === 'listening' ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
-                {status === 'listening' ? 'Stop Listening' : 'Start Listening'}
+                  size="lg"
+                  variant='default'
+                  onClick={toggleListening}
+                  className="w-48"
+                  disabled={status === 'processing' || status === 'speaking' || isChatLoading || status === 'listening'}
+                  >
+                  <Mic className="mr-2" />
+                  Start Listening
                 </Button>
+                {status === 'listening' && (
+                  <Button
+                    size="lg"
+                    variant='destructive'
+                    onClick={stopListening}
+                    className="w-48"
+                    >
+                    <MicOff className="mr-2" />
+                    Stop Listening
+                  </Button>
+                )}
+              </div>
             )}
           </DialogFooter>
         </DialogContent>
