@@ -121,11 +121,9 @@ const voiceAssistantFlow = ai.defineFlow(
   },
   async (query) => {
     
-    const llm = googleAI.model('gemini-2.0-flash');
-    const llmWithTools = llm.withTools([createJiraTicketTool, searchJiraTool]);
-
     const { text, toolCalls } = await ai.generate({
-      model: llmWithTools,
+      model: googleAI.model('gemini-2.0-flash'),
+      tools: [createJiraTicketTool, searchJiraTool],
       prompt: `You are a helpful voice assistant. Your response will be read aloud, so keep it concise and conversational.
       User's query: "${query}"`,
       config: {
