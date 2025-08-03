@@ -185,17 +185,20 @@ export function VoiceAssistant() {
             setInterimTranscript(currentInterim);
 
             if (finalTranscript) {
-                const trimmedTranscript = finalTranscript.trim().toLowerCase();
+                // Correct common misinterpretations before processing
+                let correctedTranscript = finalTranscript.replace(/\bsigma\b/gi, 'Figma');
+                correctedTranscript = correctedTranscript.trim().toLowerCase();
+
                 setInterimTranscript('');
                 recognition.stop();
 
-                if (trimmedTranscript === 'stop listening') {
+                if (correctedTranscript === 'stop listening') {
                   stopListening();
                   return;
                 }
                 
                 if (status === 'confirming') {
-                    if (trimmedTranscript === 'yes' && actionUrl) {
+                    if (correctedTranscript === 'yes' && actionUrl) {
                         window.open(actionUrl, '_blank');
                         setActionUrl(null);
                         addMessage({ role: 'assistant', content: "Great! I've opened that for you." });
@@ -204,7 +207,7 @@ export function VoiceAssistant() {
                     }
                     setStatus('idle');
                 } else {
-                  handleAiInteraction(trimmedTranscript);
+                  handleAiInteraction(correctedTranscript);
                 }
             }
         };
