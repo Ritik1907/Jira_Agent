@@ -18,7 +18,12 @@ import credentials from '@/lib/figma-jira-credentials.json';
 import { englishToJqlConversion } from './english-to-jql';
 
 // Input and Output Schemas
-const VoiceAssistantInputSchema = z.string().describe("The text transcribed from the user's speech.");
+const VoiceAssistantInputSchema = z.object({
+    query: z.string().describe("The text transcribed from the user's speech."),
+    jiraUrl: z.string().optional(),
+    jiraEmail: z.string().optional(),
+    jiraApiToken: z.string().optional(),
+});
 export type VoiceAssistantInput = z.infer<typeof VoiceAssistantInputSchema>;
 
 const VoiceAssistantOutputSchema = z.object({
@@ -57,23 +62,25 @@ const createJiraTicketTool = ai.defineTool(
 const searchJiraTool = ai.defineTool(
     {
         name: 'searchJira',
-        description: 'Searches Jira for issues using a natural language query.',
+        description: 'Searches Jira for issues using a natural language query. Requires the user\'s Jira credentials.',
         inputSchema: z.object({
             query: z.string().describe('The user\'s search query, e.g., "my open bugs" or "stories in the current sprint".'),
+            jiraUrl: z.string().describe("The user's Jira instance URL."),
+            jiraEmail: z.string().describe("The user's email for Jira."),
+            jiraApiToken: z.string().describe("The user's Jira API token."),
         }),
         outputSchema: z.array(z.object({
             key: z.string(),
             summary: z.string(),
         })),
     },
-    async ({ query }) => {
-        const { JIRA_URL, JIRA_EMAIL, JIRA_API_TOKEN } = credentials;
+    async ({ query, jiraUrl, jiraEmail, jiraApiToken }) => {
         const { jqlQuery } = await englishToJqlConversion({ englishQuery: query });
         const results = await searchJira({
             jql: jqlQuery,
-            jiraUrl: JIRA_URL,
-            jiraEmail: JIRA_EMAIL,
-            jiraApiToken: JIRA_API_TOKEN,
+            jiraUrl,
+            jiraEmail,
+            jiraApiToken,
         });
         if ('error' in results) {
             throw new Error(`Jira search failed: ${results.error}`);
@@ -119,11 +126,19 @@ const voiceAssistantFlow = ai.defineFlow(
     inputSchema: VoiceAssistantInputSchema,
     outputSchema: VoiceAssistantOutputSchema,
   },
-  async (query) => {
+  async ({ query, jiraUrl, jiraEmail, jiraApiToken }) => {
     
+    // Augment tool arguments with credentials if they are provided
+    const augmentedTools = [createJiraTicketTool, searchJiraTool].map(tool => {
+        if (tool.name === 'searchJira' && jiraUrl && jiraEmail && jiraApiToken) {
+            return tool.partial({ jiraUrl, jiraEmail, jiraApiToken });
+        }
+        return tool;
+    });
+
     const { text, toolCalls } = await ai.generate({
       model: googleAI.model('gemini-2.0-flash'),
-      tools: [createJiraTicketTool, searchJiraTool],
+      tools: augmentedTools,
       prompt: `You are a helpful voice assistant. Your response will be read aloud, so keep it concise and conversational.
       User's query: "${query}"`,
       config: {

@@ -19,6 +19,7 @@ import type { ChatMessage } from '@/lib/types';
 import { ScrollArea } from './ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { useFirestoreChat } from '@/hooks/use-firestore-chat';
+import { useLocalStorage } from '@/hooks/use-local-storage';
 
 type AssistantStatus = 'idle' | 'listening' | 'processing' | 'speaking' | 'confirming';
 
@@ -103,6 +104,10 @@ export function VoiceAssistant() {
   
   const { messages, addMessage, isLoading: isChatLoading } = useFirestoreChat();
 
+  const [jiraUrl] = useLocalStorage('jiraUrl', '');
+  const [jiraEmail] = useLocalStorage('jiraEmail', '');
+  const [jiraApiToken] = useLocalStorage('jiraApiToken', '');
+
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wakeUpTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -127,7 +132,12 @@ export function VoiceAssistant() {
     setActionUrl(null); // Clear previous action
 
     try {
-      const result = await voiceAssistant(text);
+      const result = await voiceAssistant({
+          query: text,
+          jiraUrl,
+          jiraEmail,
+          jiraApiToken,
+      });
       addMessage({ role: 'assistant', content: result.text });
       
       if (result.actionUrl) {
@@ -159,7 +169,7 @@ export function VoiceAssistant() {
       });
       setStatus('idle');
     }
-  }, [addMessage, toast, status]);
+  }, [addMessage, toast, status, jiraUrl, jiraEmail, jiraApiToken]);
 
   useEffect(() => {
     if (!isOpen) return;
