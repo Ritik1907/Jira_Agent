@@ -75,6 +75,9 @@ const searchJiraTool = ai.defineTool(
         })),
     },
     async ({ query, jiraUrl, jiraEmail, jiraApiToken }) => {
+        if (!jiraUrl || !jiraEmail || !jiraApiToken) {
+            throw new Error("I can help with that! I'll need your Jira email, API token, and instance URL to search for that.");
+        }
         const { jqlQuery } = await englishToJqlConversion({ englishQuery: query });
         const results = await searchJira({
             jql: jqlQuery,
@@ -128,19 +131,19 @@ const voiceAssistantFlow = ai.defineFlow(
   },
   async ({ query, jiraUrl, jiraEmail, jiraApiToken }) => {
     
-    // Augment tool arguments with credentials if they are provided
-    const augmentedTools = [createJiraTicketTool, searchJiraTool].map(tool => {
-        if (tool.name === 'searchJira' && jiraUrl && jiraEmail && jiraApiToken) {
-            return tool.partial({ jiraUrl, jiraEmail, jiraApiToken });
-        }
-        return tool;
-    });
+    const context: Record<string, any> = {};
+    if (jiraUrl && jiraEmail && jiraApiToken) {
+        context.jiraUrl = jiraUrl;
+        context.jiraEmail = jiraEmail;
+        context.jiraApiToken = jiraApiToken;
+    }
 
     const { text, toolCalls } = await ai.generate({
       model: googleAI.model('gemini-2.0-flash'),
-      tools: augmentedTools,
+      tools: [createJiraTicketTool, searchJiraTool],
       prompt: `You are a helpful voice assistant. Your response will be read aloud, so keep it concise and conversational.
       User's query: "${query}"`,
+      context,
       config: {
         temperature: 0.3,
       }

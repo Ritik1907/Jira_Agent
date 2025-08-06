@@ -10,7 +10,6 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { searchJira } from '@/lib/actions';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { addCommentToJiraIssue } from './add-comment-to-jira-issue';
@@ -134,7 +133,9 @@ const processStandupUpdateFlow = ai.defineFlow(
             await addCommentTool({ 
                 issueKey: key, 
                 commentBody,
-                ...input
+                jiraUrl: input.jiraUrl,
+                jiraEmail: input.jiraEmail,
+                jiraApiToken: input.jiraApiToken,
             });
         }
     }
@@ -156,4 +157,3 @@ const processStandupUpdateFlow = ai.defineFlow(
     return { ...structuredSummary, mentionedKeys: keys };
   }
 );
-
