@@ -2,7 +2,7 @@
 'use client';
 
 import { processStandupUpdate } from '@/ai/flows/process-standup-update';
-import { startStandupFlow } from '@/ai/flows/start-standup-flow';
+import { runStandupFlow } from '@/ai/flows/start-standup-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
@@ -196,7 +196,7 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
   const startStandup = async () => {
     setRecordingState('starting');
     try {
-        const result = await startStandupFlow({ jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken });
+        const result = await runStandupFlow({ jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken });
         if (result.participants.length === 0) {
             toast({ title: 'No Users Found', description: "Couldn't find any assigned users in that project to start the standup.", variant: 'destructive' });
             setRecordingState('idle');

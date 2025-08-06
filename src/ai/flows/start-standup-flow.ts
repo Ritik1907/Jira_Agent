@@ -3,7 +3,7 @@
 /**
  * @fileOverview An AI flow to start a daily standup meeting.
  *
- * - startStandupFlow - Fetches team members from Jira and generates a welcome message.
+ * - runStandupFlow - Fetches team members from Jira and generates a welcome message.
  * - StartStandupInput - The input type for the flow.
  * - StartStandupOutput - The return type for the flow.
  */
@@ -66,7 +66,7 @@ const getJiraUsersTool = ai.defineTool(
 
 
 // Exported function to be called from the client
-export async function startStandupFlow(input: StartStandupInput): Promise<StartStandupOutput> {
+export async function runStandupFlow(input: StartStandupInput): Promise<StartStandupOutput> {
   return standupConductorFlow(input);
 }
 
