@@ -18,6 +18,14 @@ interface BulkUpdateParams {
     jiraApiToken: string;
 }
 
+interface AddCommentParams {
+    issueKey: string;
+    commentBody: string;
+    jiraUrl: string;
+    jiraEmail: string;
+    jiraApiToken: string;
+}
+
 interface Transition {
     id: string;
     name: string;
@@ -157,3 +165,53 @@ export async function bulkUpdateJiraIssues(params: BulkUpdateParams): Promise<{ 
 
     return { successCount, errors };
 }
+
+export async function addJiraComment(params: AddCommentParams): Promise<{ success: boolean; error?: string }> {
+    const { issueKey, commentBody, jiraUrl, jiraEmail, jiraApiToken } = params;
+
+    if (!jiraUrl || !jiraEmail || !jiraApiToken) {
+        return { success: false, error: "Jira configuration is missing." };
+    }
+
+    const endpoint = new URL(`/rest/api/3/issue/${issueKey}/comment`, jiraUrl).toString();
+    const headers = {
+        'Authorization': `Basic ${Buffer.from(`${jiraEmail}:${jiraApiToken}`).toString('base64')}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+    };
+    
+    const body = {
+        body: {
+            type: "doc",
+            version: 1,
+            content: [{
+                type: "paragraph",
+                content: [{
+                    type: "text",
+                    text: commentBody,
+                }],
+            }],
+        },
+    };
+
+    try {
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+        });
+
+        if (response.ok) {
+            return { success: true };
+        } else {
+            const errorText = await response.text();
+            console.error("Jira API Error (addComment):", errorText);
+            return { success: false, error: `API request failed: ${errorText}` };
+        }
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "An unknown error occurred.";
+        console.error('Failed to add Jira comment:', error);
+        return { success: false, error: message };
+    }
+}
+

@@ -5,9 +5,8 @@ import { processStandupUpdate } from '@/ai/flows/process-standup-update';
 import { startStandupFlow } from '@/ai/flows/start-standup-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { Mic, Loader2, Play, SkipForward, Square } from 'lucide-react';
+import { Mic, Loader2, Play, SkipForward, Square, MicOff } from 'lucide-react';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { collection, query, where, orderBy, onSnapshot, Timestamp } from 'firebase/firestore';
@@ -25,7 +24,7 @@ interface StandupAssistantTabProps {
   jiraApiToken: string;
 }
 
-type RecordingState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished';
+type RecordingState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
 
 export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: StandupAssistantTabProps) {
   const [jiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
@@ -71,6 +70,15 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
 
     return () => unsubscribe();
   }, [toast]);
+  
+  const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
+    if (audioRef.current) {
+        setRecordingState('speaking');
+        audioRef.current.src = audioDataUri;
+        audioRef.current.play().catch(e => console.error("Audio play failed:", e));
+        audioRef.current.onended = onEndCallback;
+    }
+  }, []);
 
   const handleNextPerson = useCallback(async (isSkip = false) => {
     if (recognitionRef.current) {
@@ -79,9 +87,9 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
     const nextIndex = currentUserIndex + 1;
 
     if (nextIndex >= participants.length) {
-        setRecordingState('finished');
+        setRecordingState('processing');
         const { audio } = await textToSpeech("That's everyone! Great standup, team.");
-        playAudio(audio, () => {});
+        playAudio(audio, () => setRecordingState('finished'));
         return;
     }
 
@@ -93,16 +101,13 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
 
     const textToSay = isSkip 
         ? `Okay, skipping for now. Next up is ${nextParticipant}. What's your update?`
-        : `Thank you. Next up is ${nextParticipant}. What's your update?`;
+        : `Thank you, ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`;
 
     const { audio } = await textToSpeech(textToSay);
     playAudio(audio, () => {
         setRecordingState('listening');
-        if (recognitionRef.current) {
-            recognitionRef.current.start();
-        }
     });
-  }, [currentUserIndex, participants, toast]);
+  }, [currentUserIndex, participants, toast, playAudio, currentParticipant]);
 
   const handleProcessUpdate = useCallback(async (text: string) => {
     if (!text.trim() || !currentParticipant) {
@@ -120,7 +125,7 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
         });
         toast({
             title: `Update processed for ${currentParticipant}!`,
-            description: 'AI has generated their one-line summary.',
+            description: 'AI has generated their one-line summary and commented on mentioned tickets.',
         });
     } catch(e) {
         const error = e instanceof Error ? e.message : 'An unknown error occurred.';
@@ -155,9 +160,12 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
         };
         
         recognition.onend = () => {
-             // Only process if we were in the listening state and have a final transcript
-             if (recordingState === 'listening' && finalTranscriptRef.current.trim()) {
-                handleProcessUpdate(finalTranscriptRef.current);
+             if (recordingState === 'listening') {
+                 // Only process if we were in the listening state and have a final transcript
+                if (finalTranscriptRef.current.trim()) {
+                    handleProcessUpdate(finalTranscriptRef.current);
+                }
+                finalTranscriptRef.current = ''; // Clear ref for next turn
              }
         };
 
@@ -165,10 +173,8 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
             if (event.error !== 'no-speech' && event.error !== 'aborted') {
               toast({ title: 'Voice recognition error', description: event.error, variant: 'destructive' });
             }
-            // If there's an error, but we are in a session, maybe just try listening again
             if (recordingState === 'listening') {
-                finalTranscriptRef.current = '';
-                setTranscript('');
+                setRecordingState('listening'); // stay listening
             }
         };
     }
@@ -178,20 +184,24 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
             recognitionRef.current.abort();
         }
     }
-  }, [recordingState, handleProcessUpdate]);
+  }, [recordingState, handleProcessUpdate, toast]);
+  
+  useEffect(() => {
+      if(recordingState === 'listening' && recognitionRef.current && recognitionRef.current.readyState !== 1) {
+          recognitionRef.current.start();
+      }
+  }, [recordingState]);
 
-  const playAudio = (audioDataUri: string, onEndCallback: () => void) => {
-    if (audioRef.current) {
-        audioRef.current.src = audioDataUri;
-        audioRef.current.play();
-        audioRef.current.onended = onEndCallback;
-    }
-  }
 
   const startStandup = async () => {
     setRecordingState('starting');
     try {
         const result = await startStandupFlow({ jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken });
+        if (result.participants.length === 0) {
+            toast({ title: 'No Users Found', description: "Couldn't find any assigned users in that project to start the standup.", variant: 'destructive' });
+            setRecordingState('idle');
+            return;
+        }
         setParticipants(result.participants);
         setCurrentUserIndex(0);
         setTranscript('');
@@ -199,9 +209,6 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
         
         playAudio(result.welcomeAudio, () => {
             setRecordingState('listening');
-            if (recognitionRef.current) {
-                recognitionRef.current.start();
-            }
         });
 
     } catch (e) {
@@ -228,6 +235,7 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
         case 'starting': return 'Getting things ready...';
         case 'listening': return `Listening for ${currentParticipant}'s update...`;
         case 'processing': return `Processing update for ${currentParticipant}...`;
+        case 'speaking': return 'Speaking...';
         case 'finished': return "Standup complete! Great job, team.";
         default: return "Ready";
     }
@@ -252,16 +260,16 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
                              </Button>
                          )}
 
-                         {(recordingState === 'listening' || recordingState === 'processing') && (
+                         {(recordingState !== 'idle' && recordingState !== 'finished') && (
                             <div className="flex flex-col items-center justify-center space-y-4 p-4 rounded-lg bg-muted/50">
-                                <p className="text-lg font-semibold">Up next: <span className="text-primary">{currentParticipant}</span></p>
+                                <p className="text-lg font-semibold">Up next: <span className="text-primary">{currentParticipant || '...'}</span></p>
                                 <div className="flex items-center space-x-2 text-muted-foreground">
                                     {recordingState === 'listening' ? <Mic className="h-5 w-5 text-destructive animate-pulse" /> : <Loader2 className="h-5 w-5 animate-spin" />}
-                                    <span>{recordingState === 'listening' ? 'Listening...' : 'Processing...'}</span>
+                                    <span>{recordingState.charAt(0).toUpperCase() + recordingState.slice(1)}...</span>
                                 </div>
                                 {transcript && <p className="text-sm italic text-center text-foreground/80">"{transcript}"</p>}
                                 <div className="flex gap-4 pt-4">
-                                    <Button onClick={() => handleNextPerson(true)} variant="outline"><SkipForward className="mr-2" />Skip / Next</Button>
+                                    <Button onClick={() => handleNextPerson(true)} variant="outline" disabled={recordingState !== 'listening'}><SkipForward className="mr-2" />Skip / Next</Button>
                                     <Button onClick={endStandup} variant="destructive"><Square className="mr-2" />End Standup</Button>
                                 </div>
                             </div>
@@ -296,10 +304,11 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
                                             </p>
                                         </div>
                                         <p className="text-sm text-foreground/90">{update.summary}</p>
-                                        {update.tickets && update.tickets.length > 0 && (
+                                        {update.blockers && <p className="text-sm text-destructive font-semibold">Blocker: {update.blockers}</p>}
+                                        {update.mentionedKeys && update.mentionedKeys.length > 0 && (
                                             <div className="flex flex-wrap gap-2 pt-1">
-                                                {update.tickets.map(ticket => (
-                                                    <Badge key={ticket.key} variant="secondary" title={ticket.summary}>{ticket.key}</Badge>
+                                                {update.mentionedKeys.map(key => (
+                                                    <Badge key={key} variant="secondary">{key}</Badge>
                                                 ))}
                                             </div>
                                         )}
@@ -316,4 +325,3 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
   );
 }
 
-    

@@ -24,6 +24,8 @@ export interface StandupUpdate {
   id?: string;
   participantName: string;
   summary: string;
-  tickets: { key: string; summary: string }[];
+  blockers?: string | null;
+  mentionedKeys?: string[];
   timestamp: any;
 }
+
