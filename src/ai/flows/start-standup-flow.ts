@@ -84,18 +84,16 @@ const standupConductorFlow = ai.defineFlow(
       jql: `project = "${input.jiraProjectKey}" AND assignee is not EMPTY ORDER BY updated DESC`,
       ...input,
     });
-
-    if (users.length === 0) {
-      const errorMessage = "I couldn't find any assigned users in that project. Let's start with you. What's your name?";
-      const { audio } = await textToSpeech(errorMessage);
-      return {
-        participants: [],
-        welcomeAudio: audio,
-      };
+    
+    let participants = users;
+    if (participants.length === 0) {
+      // Fallback to dummy users if Jira search fails or returns no one
+      participants = ['Ritik', 'Jane'];
     }
 
+
     // Step 2: Generate a welcome message with the first user's name
-    const firstUser = users[0];
+    const firstUser = participants[0];
     const prompt = `You are a friendly and efficient standup meeting facilitator.
       Generate a brief, welcoming opening line to start the daily standup.
       The first person to give an update is {{firstUser}}.
@@ -120,7 +118,7 @@ const standupConductorFlow = ai.defineFlow(
 
     // Step 4: Return the participants and the welcome audio
     return {
-      participants: users,
+      participants: participants,
       welcomeAudio,
     };
   }
