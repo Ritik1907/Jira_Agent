@@ -2,12 +2,13 @@
 'use client';
 
 import { processStandupUpdate } from '@/ai/flows/process-standup-update';
+import { startStandupFlow } from '@/ai/flows/start-standup-flow';
+import { textToSpeech } from '@/ai/flows/text-to-speech';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Mic, MicOff, Loader2, User, Bot } from 'lucide-react';
+import { Mic, MicOff, Loader2, User, Bot, Play, SkipForward, Square } from 'lucide-react';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { collection, query, where, orderBy, onSnapshot, Timestamp } from 'firebase/firestore';
@@ -16,6 +17,8 @@ import type { StandupUpdate } from '@/lib/types';
 import { format } from 'date-fns';
 import { ScrollArea } from './ui/scroll-area';
 import { Badge } from './ui/badge';
+import { useLocalStorage } from '@/hooks/use-local-storage';
+
 
 interface StandupAssistantTabProps {
   jiraUrl: string;
@@ -23,17 +26,21 @@ interface StandupAssistantTabProps {
   jiraApiToken: string;
 }
 
-type RecordingState = 'idle' | 'recording' | 'processing';
+type RecordingState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished';
 
 export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: StandupAssistantTabProps) {
-  const [participantName, setParticipantName] = useState('');
+  const [jiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
   const [recordingState, setRecordingState] = useState<RecordingState>('idle');
   const [transcript, setTranscript] = useState('');
-  const [generatedSummary, setGeneratedSummary] = useState('');
+  const [participants, setParticipants] = useState<string[]>([]);
+  const [currentUserIndex, setCurrentUserIndex] = useState(0);
   const [todaysUpdates, setTodaysUpdates] = useState<StandupUpdate[]>([]);
-
+  
   const recognitionRef = useRef<any>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const { toast } = useToast();
+
+  const currentParticipant = participants[currentUserIndex];
   
   // Fetch today's standup updates from Firestore
   useEffect(() => {
@@ -66,6 +73,34 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
   }, [toast]);
 
 
+  const handleProcessUpdate = useCallback(async (text: string) => {
+    if (!text || !currentParticipant) {
+        setRecordingState('listening'); // Go back to listening if there was no speech
+        return;
+    }
+    setRecordingState('processing');
+    try {
+        await processStandupUpdate({
+            participantName: currentParticipant,
+            updateText: text,
+            jiraUrl,
+            jiraEmail,
+            jiraApiToken,
+        });
+        toast({
+            title: `Update processed for ${currentParticipant}!`,
+            description: 'AI has generated their one-line summary.',
+        });
+    } catch(e) {
+        const error = e instanceof Error ? e.message : 'An unknown error occurred.';
+        toast({ title: 'Processing Failed', description: error, variant: 'destructive' });
+    } finally {
+        // Move to next person after processing
+        handleNextPerson();
+    }
+  }, [currentParticipant, jiraUrl, jiraEmail, jiraApiToken, toast]);
+
+
   // Initialize Speech Recognition
   useEffect(() => {
     if (typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
@@ -87,67 +122,92 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
                 }
             }
             setTranscript(finalTranscript || interimTranscript);
-            if (finalTranscript) {
-                handleProcessUpdate(finalTranscript.trim());
-            }
-        };
-
-        recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-            toast({ title: 'Voice recognition error', description: event.error, variant: 'destructive' });
-            setRecordingState('idle');
         };
         
         recognition.onend = () => {
-             if (recordingState === 'recording') {
-                setRecordingState('processing');
+             if (recordingState === 'listening') {
+                handleProcessUpdate(transcript);
              }
         };
-    }
-  }, [recordingState]); // Rerun if state changes
 
-  const handleProcessUpdate = useCallback(async (text: string) => {
-    if (!text) {
-        setRecordingState('idle');
-        return;
+        recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+            if (event.error !== 'no-speech') {
+              toast({ title: 'Voice recognition error', description: event.error, variant: 'destructive' });
+            }
+            setRecordingState('listening'); // Go back to listening
+        };
     }
-    setRecordingState('processing');
+  }, [recordingState, handleProcessUpdate, transcript]); // Rerun if state changes
+
+  const playAudio = (audioDataUri: string, onEndCallback: () => void) => {
+    if (audioRef.current) {
+        audioRef.current.src = audioDataUri;
+        audioRef.current.play();
+        audioRef.current.onended = onEndCallback;
+    }
+  }
+
+  const startStandup = async () => {
+    setRecordingState('starting');
     try {
-        const result = await processStandupUpdate({
-            participantName,
-            updateText: text,
-            jiraUrl,
-            jiraEmail,
-            jiraApiToken,
+        const result = await startStandupFlow({ jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken });
+        setParticipants(result.participants);
+        setCurrentUserIndex(0);
+        setTranscript('');
+        
+        playAudio(result.welcomeAudio, () => {
+            setRecordingState('listening');
+            recognitionRef.current?.start();
         });
-        setGeneratedSummary(result.summary);
-        toast({
-            title: 'Update Processed!',
-            description: 'AI has generated your one-line summary.',
-        });
-    } catch(e) {
+
+    } catch (e) {
         const error = e instanceof Error ? e.message : 'An unknown error occurred.';
-        toast({ title: 'Processing Failed', description: error, variant: 'destructive' });
-    } finally {
+        toast({ title: 'Could not start standup', description: error, variant: 'destructive' });
         setRecordingState('idle');
     }
-  }, [participantName, jiraUrl, jiraEmail, jiraApiToken, toast]);
+  }
 
+  const handleNextPerson = async () => {
+    recognitionRef.current?.stop();
+    const nextIndex = currentUserIndex + 1;
 
-  const toggleRecording = () => {
-    if (!participantName) {
-        toast({ title: 'Please enter your name', variant: 'destructive' });
+    if (nextIndex >= participants.length) {
+        setRecordingState('finished');
+        const { audio } = await textToSpeech("That's everyone! Great standup, team.");
+        playAudio(audio, () => {});
         return;
     }
-    if (recordingState === 'recording') {
-        recognitionRef.current?.stop();
-        setRecordingState('processing');
-    } else {
-        setTranscript('');
-        setGeneratedSummary('');
+
+    setCurrentUserIndex(nextIndex);
+    const nextParticipant = participants[nextIndex];
+    setTranscript('');
+    setRecordingState('processing'); // "Thinking" of what to say next
+
+    const { audio } = await textToSpeech(`Thank you. Next up is ${nextParticipant}. What's your update?`);
+    playAudio(audio, () => {
+        setRecordingState('listening');
         recognitionRef.current?.start();
-        setRecordingState('recording');
+    });
+  }
+
+  const endStandup = () => {
+    recognitionRef.current?.stop();
+    setRecordingState('idle');
+    setParticipants([]);
+    setCurrentUserIndex(0);
+    setTranscript('');
+  }
+
+  const getStatusText = () => {
+    switch(recordingState) {
+        case 'idle': return 'Click below to start the daily standup.';
+        case 'starting': return 'Getting things ready...';
+        case 'listening': return `Listening for ${currentParticipant}'s update...`;
+        case 'processing': return `Processing update for ${currentParticipant}...`;
+        case 'finished': return "Standup complete! Great job, team.";
+        default: return "Ready";
     }
-  };
+  }
 
 
   return (
@@ -156,56 +216,40 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
             <div className="space-y-4">
                 <Card>
                     <CardHeader>
-                        <CardTitle>Give Your Update</CardTitle>
-                        <CardDescription>Enter your name and click the mic to start your daily update.</CardDescription>
+                        <CardTitle>Standup Conductor</CardTitle>
+                        <CardDescription>{getStatusText()}</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="participant-name">Your Name</Label>
-                            <Input 
-                                id="participant-name"
-                                placeholder="e.g., Jane Doe"
-                                value={participantName}
-                                onChange={(e) => setParticipantName(e.target.value)}
-                                disabled={recordingState !== 'idle'}
-                            />
-                        </div>
-                         <Button onClick={toggleRecording} className="w-full" disabled={!participantName || recordingState === 'processing'}>
-                            {recordingState === 'processing' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            {recordingState === 'recording' ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
-                            {recordingState === 'recording' ? 'Stop Recording' : 'Start Recording'}
-                        </Button>
+                       
+                         {recordingState === 'idle' && (
+                             <Button onClick={startStandup} className="w-full">
+                                <Play className="mr-2" />
+                                Start Daily Standup
+                             </Button>
+                         )}
+
+                         {(recordingState === 'listening' || recordingState === 'processing') && (
+                            <div className="flex flex-col items-center justify-center space-y-4 p-4 rounded-lg bg-muted/50">
+                                <p className="text-lg font-semibold">Up next: <span className="text-primary">{currentParticipant}</span></p>
+                                <div className="flex items-center space-x-2 text-muted-foreground">
+                                    {recordingState === 'listening' ? <Mic className="h-5 w-5 text-destructive animate-pulse" /> : <Loader2 className="h-5 w-5 animate-spin" />}
+                                    <span>{recordingState === 'listening' ? 'Listening...' : 'Processing...'}</span>
+                                </div>
+                                {transcript && <p className="text-sm italic text-center text-foreground/80">"{transcript}"</p>}
+                                <div className="flex gap-4 pt-4">
+                                    <Button onClick={handleNextPerson} variant="outline"><SkipForward className="mr-2" />Skip / Next</Button>
+                                    <Button onClick={endStandup} variant="destructive"><Square className="mr-2" />End Standup</Button>
+                                </div>
+                            </div>
+                         )}
+                          {recordingState === 'finished' && (
+                             <Button onClick={endStandup} className="w-full">
+                                <Play className="mr-2" />
+                                Start Over
+                             </Button>
+                         )}
                     </CardContent>
                 </Card>
-
-                {(transcript || recordingState === 'processing') && (
-                    <Card>
-                        <CardHeader className="flex-row items-start gap-4 space-y-0">
-                            <User className="h-8 w-8 text-muted-foreground mt-1" />
-                            <div className="flex-1">
-                                <CardTitle>Your Words</CardTitle>
-                                <CardDescription>This is what the assistant heard you say.</CardDescription>
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="text-sm text-foreground/90 italic">"{transcript}"</p>
-                        </CardContent>
-                    </Card>
-                )}
-                 {generatedSummary && (
-                    <Card>
-                        <CardHeader className="flex-row items-start gap-4 space-y-0">
-                            <Bot className="h-8 w-8 text-primary mt-1" />
-                            <div className="flex-1">
-                                <CardTitle>AI Generated Summary</CardTitle>
-                                <CardDescription>Here is your concise, one-line update.</CardDescription>
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="text-sm font-medium">{generatedSummary}</p>
-                        </CardContent>
-                    </Card>
-                )}
 
             </div>
             <Card>
@@ -243,6 +287,7 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
                 </CardContent>
             </Card>
         </div>
+         <audio ref={audioRef} style={{ display: 'none' }} />
     </div>
   );
 }

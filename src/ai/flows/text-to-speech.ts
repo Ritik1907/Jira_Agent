@@ -14,7 +14,7 @@ import wav from 'wav';
 import { googleAI } from '@genkit-ai/googleai';
 
 // Input and Output Schemas
-const TextToSpeechInputSchema = z.string().describe("The text to be converted to speech.");
+const TextToSpeechInputSchema = z.string().describe("The text to be converted to speech. For multiple speakers, use the format 'Speaker1: message. Speaker2: message.'");
 export type TextToSpeechInput = z.infer<typeof TextToSpeechInputSchema>;
 
 const TextToSpeechOutputSchema = z.object({
@@ -66,18 +66,46 @@ const textToSpeechFlow = ai.defineFlow(
     if (!text) {
       throw new Error('No text was provided for speech conversion.');
     }
+    
+    // Check if the prompt is for multiple speakers
+    const isMultiSpeaker = text.includes('Speaker1:') || text.includes('Speaker2:');
+    
+    const speechConfig: any = {
+      responseModalities: ['AUDIO'],
+    };
+
+    if (isMultiSpeaker) {
+        speechConfig.speechConfig = {
+             multiSpeakerVoiceConfig: {
+                speakerVoiceConfigs: [
+                  {
+                    speaker: 'Speaker1',
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName: 'Algenib' }, // Assistant voice
+                    },
+                  },
+                  {
+                    speaker: 'Speaker2',
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName: 'Achernar' }, // A different voice for variation
+                    },
+                  },
+                ],
+            },
+        }
+    } else {
+        speechConfig.speechConfig = {
+            voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: 'Algenib' },
+            },
+        }
+    }
+
 
     // Convert the generated text response to speech.
     const { media } = await ai.generate({
       model: googleAI.model('gemini-2.5-flash-preview-tts'),
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: 'Algenib' },
-          },
-        },
-      },
+      config: speechConfig,
       prompt: text,
     });
 
