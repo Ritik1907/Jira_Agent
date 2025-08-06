@@ -71,7 +71,7 @@ export async function searchJira(params: SearchJiraParams): Promise<JiraIssue[] 
       key: issue.key,
       summary: issue.fields.summary,
       status: issue.fields.status.name,
-      assignee: issue.fields.assignee ? issue.fields.assignee.displayName : "Unassigned",
+      assignee: issue.fields.assignee, // Pass the whole assignee object
       priority: issue.fields.priority ? issue.fields.priority.name : "None",
     }));
 

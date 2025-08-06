@@ -48,9 +48,9 @@ const extractJiraKeysTool = ai.defineTool(
   },
   async ({ text }) => {
     // A simple regex is often sufficient for this task.
-    const regex = /([A-Z]+-[0-9]+)/g;
+    const regex = /([A-Z]+-[0-9]+)/gi; // Make it case-insensitive
     const matches = text.match(regex) || [];
-    return { keys: Array.from(new Set(matches)) }; // Return unique keys
+    return { keys: Array.from(new Set(matches.map(key => key.toUpperCase()))) }; // Return unique, uppercase keys
   }
 );
 

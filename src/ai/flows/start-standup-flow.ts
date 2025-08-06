@@ -54,8 +54,9 @@ const getJiraUsersTool = ai.defineTool(
     
     const userSet = new Set<string>();
     searchResult.forEach(issue => {
-      if (issue.assignee && issue.assignee !== 'Unassigned') {
-        userSet.add(issue.assignee);
+      // The assignee field is an object with a displayName property
+      if (issue.assignee && issue.assignee.displayName) {
+        userSet.add(issue.assignee.displayName);
       }
     });
     

@@ -75,7 +75,7 @@ export function IssuesTab({ issues, jiraUrl }: IssuesTabProps) {
                   {issue.priority || 'None'}
                 </Badge>
               </TableCell>
-              <TableCell>{issue.assignee}</TableCell>
+              <TableCell>{issue.assignee ? issue.assignee.displayName : "Unassigned"}</TableCell>
             </TableRow>
           ))}
         </TableBody>

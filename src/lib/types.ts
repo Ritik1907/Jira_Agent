@@ -9,7 +9,7 @@ export interface JiraIssue {
   key: string;
   summary: string;
   status: string;
-  assignee: string | null;
+  assignee: { displayName: string; } | null;
   priority: string | null;
 }
 
