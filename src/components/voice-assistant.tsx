@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
-import { Mic, MicOff, Loader2, Bot, User, Check, X } from 'lucide-react';
+import { Mic, MicOff, Loader2, Bot, User, Check, X, Square } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -374,15 +374,24 @@ export function VoiceAssistant() {
                 </div>
             ) : (
               <div className="flex gap-4">
-                <Button
+                 <Button
                   size="lg"
-                  variant={status === 'listening' ? 'destructive' : 'default'}
+                  variant='default'
                   onClick={toggleListening}
                   className="w-48"
                   disabled={status === 'processing' || status === 'speaking' || isChatLoading}
                   >
-                  {status === 'listening' ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
-                  {status === 'listening' ? 'Stop Listening' : 'Start Listening'}
+                  <Mic className="mr-2" />
+                  {status === 'listening' ? 'Listening...' : 'Start Listening'}
+                </Button>
+                <Button 
+                    size="lg"
+                    variant="destructive"
+                    onClick={stopListening}
+                    disabled={status !== 'listening' && status !== 'speaking' && status !== 'processing'}
+                >
+                    <Square className="mr-2" />
+                    Stop
                 </Button>
               </div>
             )}
