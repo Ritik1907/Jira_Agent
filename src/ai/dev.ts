@@ -8,4 +8,5 @@ import '@/ai/flows/create-figma-design.ts';
 import '@/ai/flows/add-image-to-figma.ts';
 import '@/ai/flows/voice-assistant.ts';
 import '@/ai/flows/text-to-speech.ts';
+import '@/ai/flows/process-standup-update.ts';
 

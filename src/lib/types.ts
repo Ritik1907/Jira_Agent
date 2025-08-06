@@ -19,3 +19,11 @@ export interface ChatMessage {
   content: string;
   timestamp?: any;
 }
+
+export interface StandupUpdate {
+  id?: string;
+  participantName: string;
+  summary: string;
+  tickets: { key: string; summary: string }[];
+  timestamp: any;
+}

@@ -22,6 +22,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { FigmaDesignerTab } from '@/components/figma-designer-tab';
 import { VoiceAssistant } from '@/components/voice-assistant';
+import { StandupAssistantTab } from '@/components/standup-assistant-tab';
 
 export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
@@ -125,11 +126,12 @@ export default function Home() {
                   </CardHeader>
                   <CardContent>
                     <Tabs defaultValue="converter" className="w-full">
-                      <TabsList className="grid w-full grid-cols-6">
+                      <TabsList className="grid w-full grid-cols-7">
                         <TabsTrigger value="converter">Converter</TabsTrigger>
                         <TabsTrigger value="explainer">Explainer</TabsTrigger>
                         <TabsTrigger value="bulk-actions">Bulk Actions</TabsTrigger>
                         <TabsTrigger value="designer">Designer</TabsTrigger>
+                        <TabsTrigger value="standup">Standup</TabsTrigger>
                         <TabsTrigger value="favorites">Favorites</TabsTrigger>
                         <TabsTrigger value="history">History</TabsTrigger>
                       </TabsList>
@@ -155,6 +157,13 @@ export default function Home() {
                       </TabsContent>
                       <TabsContent value="designer">
                         <FigmaDesignerTab />
+                      </TabsContent>
+                       <TabsContent value="standup">
+                        <StandupAssistantTab 
+                          jiraUrl={jiraUrl}
+                          jiraEmail={jiraEmail}
+                          jiraApiToken={jiraApiToken}
+                        />
                       </TabsContent>
                       <TabsContent value="favorites">
                         <FavoritesTab
