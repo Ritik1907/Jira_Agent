@@ -14,6 +14,8 @@ interface SidebarProps {
   setJiraEmail: (value: string) => void;
   jiraApiToken: string;
   setJiraApiToken: (value: string) => void;
+  jiraProjectKey: string;
+  setJiraProjectKey: (value: string) => void;
 }
 
 export function Sidebar({
@@ -23,6 +25,8 @@ export function Sidebar({
   setJiraEmail,
   jiraApiToken,
   setJiraApiToken,
+  jiraProjectKey,
+  setJiraProjectKey,
 }: SidebarProps) {
   return (
     <aside className="w-80 border-r bg-muted/40 p-6 flex flex-col gap-6">
@@ -61,6 +65,15 @@ export function Sidebar({
             placeholder="Your Jira API token"
             value={jiraApiToken}
             onChange={(e) => setJiraApiToken(e.target.value)}
+          />
+        </div>
+         <div className="space-y-2">
+          <Label htmlFor="jira-project-key">Standup Project Key</Label>
+          <Input
+            id="jira-project-key"
+            placeholder="e.g. PHOENIX"
+            value={jiraProjectKey}
+            onChange={(e) => setJiraProjectKey(e.target.value)}
           />
         </div>
         <p className="text-xs text-muted-foreground pt-4">

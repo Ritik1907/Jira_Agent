@@ -6,7 +6,7 @@ import { startStandupFlow } from '@/ai/flows/start-standup-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { Mic, Loader2, Play, SkipForward, Square, MicOff } from 'lucide-react';
+import { Mic, Loader2, Play, SkipForward, Square } from 'lucide-react';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { collection, query, where, orderBy, onSnapshot, Timestamp } from 'firebase/firestore';
@@ -324,4 +324,3 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
     </div>
   );
 }
-

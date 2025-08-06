@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Bot, Ticket, FileCode2, Loader2, ExternalLink } from 'lucide-react';
+import { Bot, Ticket, FileCode2, Loader2, ExternalLink, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -28,6 +28,7 @@ export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
   const [jiraEmail, setJiraEmail] = useLocalStorage('jiraEmail', '');
   const [jiraApiToken, setJiraApiToken] = useLocalStorage('jiraApiToken', '');
+  const [jiraProjectKey, setJiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
   const [history, setHistory] = useLocalStorage<Query[]>('jqlHistory', []);
   const [favorites, setFavorites] = useLocalStorage<Query[]>('jqlFavorites', []);
   const [isCreateTicketDialogOpen, setIsCreateTicketDialogOpen] = useState(false);
@@ -90,6 +91,8 @@ export default function Home() {
           setJiraEmail={setJiraEmail}
           jiraApiToken={jiraApiToken}
           setJiraApiToken={setJiraApiToken}
+          jiraProjectKey={jiraProjectKey}
+          setJiraProjectKey={setJiraProjectKey}
         />
         <div className="flex flex-1 flex-col">
           <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur-sm">
@@ -126,11 +129,12 @@ export default function Home() {
                   </CardHeader>
                   <CardContent>
                     <Tabs defaultValue="converter" className="w-full">
-                      <TabsList className="grid w-full grid-cols-6">
+                      <TabsList className="grid w-full grid-cols-7">
                         <TabsTrigger value="converter">Converter</TabsTrigger>
                         <TabsTrigger value="explainer">Explainer</TabsTrigger>
                         <TabsTrigger value="bulk-actions">Bulk Actions</TabsTrigger>
                         <TabsTrigger value="designer">Designer</TabsTrigger>
+                        <TabsTrigger value="standup">Standup</TabsTrigger>
                         <TabsTrigger value="favorites">Favorites</TabsTrigger>
                         <TabsTrigger value="history">History</TabsTrigger>
                       </TabsList>
@@ -156,6 +160,13 @@ export default function Home() {
                       </TabsContent>
                       <TabsContent value="designer">
                         <FigmaDesignerTab />
+                      </TabsContent>
+                      <TabsContent value="standup">
+                        <StandupAssistantTab 
+                           jiraUrl={jiraUrl}
+                           jiraEmail={jiraEmail}
+                           jiraApiToken={jiraApiToken}
+                        />
                       </TabsContent>
                       <TabsContent value="favorites">
                         <FavoritesTab
@@ -184,4 +195,3 @@ export default function Home() {
     </>
   );
 }
-
