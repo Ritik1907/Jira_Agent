@@ -111,9 +111,18 @@ export function VoiceAssistant() {
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wakeUpTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const finalTranscriptRef = useRef('');
 
   const { toast } = useToast();
   
+  const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
+    if (audioRef.current) {
+        audioRef.current.src = audioDataUri;
+        audioRef.current.play().catch(e => console.error("Audio play failed:", e));
+        audioRef.current.onended = onEndCallback;
+    }
+  }, []);
+
   const stopListening = useCallback(() => {
       if (recognitionRef.current) {
         recognitionRef.current.stop();
@@ -121,8 +130,25 @@ export function VoiceAssistant() {
       setStatus('idle');
   }, []);
 
+  const handleConfirmation = useCallback(async (text: string) => {
+    let responseText = "Okay, I've cancelled the action.";
+    if (text.toLowerCase().trim() === 'yes' && actionUrl) {
+        window.open(actionUrl, '_blank');
+        responseText = "Great! I've opened that for you.";
+    }
+    
+    setActionUrl(null);
+    addMessage({ role: 'assistant', content: responseText });
+    setStatus('processing');
+    
+    const { audio } = await textToSpeech(responseText);
+    setStatus('speaking');
+    playAudio(audio, () => setStatus('idle'));
+
+  }, [actionUrl, addMessage, playAudio]);
+
   const handleAiInteraction = useCallback(async (text: string) => {
-    if (!text) {
+    if (!text.trim()) {
       setStatus('idle');
       return;
     }
@@ -140,124 +166,107 @@ export function VoiceAssistant() {
       });
       addMessage({ role: 'assistant', content: result.text });
       
-      if (result.actionUrl) {
-          setActionUrl(result.actionUrl);
-          setStatus('confirming');
-      } else {
-          setStatus('speaking');
-      }
-      
-      if (audioRef.current) {
-        audioRef.current.src = result.audio;
-        audioRef.current.play();
-        audioRef.current.onended = () => {
-          // After speaking, go back to listening automatically, unless we need confirmation
-          if (status !== 'confirming') {
-            setStatus('listening');
-            recognitionRef.current?.start();
+      setStatus('speaking');
+      playAudio(result.audio, () => {
+          if (result.actionUrl) {
+              setActionUrl(result.actionUrl);
+              setStatus('confirming');
+          } else {
+              setStatus('idle');
           }
-        };
-      }
+      });
 
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred.';
       addMessage({ role: 'assistant', content: `Sorry, I encountered an error: ${error}` });
+      const { audio } = await textToSpeech(`I'm sorry, I ran into an error.`);
+      playAudio(audio, () => setStatus('idle'));
       toast({
         title: 'AI Assistant Error',
         description: error,
         variant: 'destructive',
       });
-      setStatus('idle');
     }
-  }, [addMessage, toast, status, jiraUrl, jiraEmail, jiraApiToken]);
+  }, [addMessage, toast, jiraUrl, jiraEmail, jiraApiToken, playAudio]);
 
   useEffect(() => {
-    if (!isOpen) return;
-
-    if (!recognitionRef.current && typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+    const initializeSpeechRecognition = () => {
+        if (!('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+            return;
+        }
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         recognitionRef.current = new SpeechRecognition();
         const recognition = recognitionRef.current;
-        recognition.continuous = true;
+        recognition.continuous = false; // Important: process after each phrase
         recognition.lang = 'en-US';
         recognition.interimResults = true;
 
         recognition.onresult = (event: SpeechRecognitionEvent) => {
-            let finalTranscript = '';
             let currentInterim = '';
+            let final = '';
             for (let i = event.resultIndex; i < event.results.length; ++i) {
                 if (event.results[i].isFinal) {
-                    finalTranscript += event.results[i][0].transcript;
+                    final += event.results[i][0].transcript;
                 } else {
                     currentInterim += event.results[i][0].transcript;
                 }
             }
-            
             setInterimTranscript(currentInterim);
-
-            if (finalTranscript) {
-                // Correct common misinterpretations before processing
-                let correctedTranscript = finalTranscript.replace(/\bsigma\b/gi, 'Figma');
-                correctedTranscript = correctedTranscript.trim().toLowerCase();
-
-                setInterimTranscript('');
-                recognition.stop();
-
-                if (correctedTranscript === 'stop listening') {
-                  stopListening();
-                  return;
-                }
-                
-                if (status === 'confirming') {
-                    if (correctedTranscript === 'yes' && actionUrl) {
-                        window.open(actionUrl, '_blank');
-                        setActionUrl(null);
-                        addMessage({ role: 'assistant', content: "Great! I've opened that for you." });
-                    } else {
-                        addMessage({ role: 'assistant', content: "Okay, I've cancelled the action." });
-                    }
-                    setStatus('idle');
-                } else {
-                  handleAiInteraction(correctedTranscript);
-                }
+            if (final) {
+                finalTranscriptRef.current = final;
             }
-        };
-
-        recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-            toast({
-                title: 'Speech Recognition Error',
-                description: event.error,
-                variant: 'destructive',
-            });
-            setStatus('idle');
-        };
-
-        recognition.onstart = () => {
-            setStatus('listening');
         };
 
         recognition.onend = () => {
-            if (status === 'listening') {
-              setStatus('idle');
+            const finalTranscript = finalTranscriptRef.current.trim();
+            finalTranscriptRef.current = '';
+            setInterimTranscript('');
+
+            if (finalTranscript) {
+                const correctedTranscript = finalTranscript.replace(/sigma/gi, 'Figma');
+                if (status === 'confirming') {
+                    handleConfirmation(correctedTranscript);
+                } else {
+                    handleAiInteraction(correctedTranscript);
+                }
+            } else {
+                 setStatus('idle');
             }
         };
+        
+        recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+             if (event.error !== 'no-speech' && event.error !== 'aborted') {
+                toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
+             }
+            setStatus('idle');
+        };
+    };
+    
+    if (isOpen && !recognitionRef.current) {
+        initializeSpeechRecognition();
     }
-  }, [isOpen, toast, handleAiInteraction, status, stopListening, actionUrl, addMessage]);
+  }, [isOpen, toast, handleAiInteraction, status, handleConfirmation]);
+  
+  const toggleListening = useCallback(() => {
+    if (!recognitionRef.current) return;
+    if (status === 'listening' || status === 'confirming') {
+        stopListening();
+    } else {
+        setInterimTranscript('');
+        finalTranscriptRef.current = '';
+        recognitionRef.current.start();
+        setStatus('listening');
+    }
+  }, [status, stopListening]);
+
 
   const playWelcomeMessage = useCallback(async () => {
     setStatus('processing');
     addMessage({ role: 'assistant', content: WELCOME_MESSAGE }, true);
     try {
-      const result = await textToSpeech(WELCOME_MESSAGE);
+      const { audio } = await textToSpeech(WELCOME_MESSAGE);
       setStatus('speaking');
-
-      if (audioRef.current) {
-        audioRef.current.src = result.audio;
-        audioRef.current.play();
-        audioRef.current.onended = () => {
-          toggleListening();
-        };
-      }
+      playAudio(audio, () => setStatus('idle'));
     } catch(e) {
        console.error("Failed to play welcome message", e);
        toast({
@@ -267,16 +276,18 @@ export function VoiceAssistant() {
        });
        setStatus('idle');
     }
-  }, [addMessage, toast]);
+  }, [addMessage, toast, playAudio]);
 
 
   useEffect(() => {
     if (isOpen) {
       setInterimTranscript('');
-      wakeUpTimeoutRef.current = setTimeout(() => {
-        playWelcomeMessage();
-      }, 500);
-
+      finalTranscriptRef.current = '';
+      if (messages.length === 0) {
+          wakeUpTimeoutRef.current = setTimeout(() => {
+            playWelcomeMessage();
+          }, 500);
+      }
     } else {
       stopListening();
       if (wakeUpTimeoutRef.current) clearTimeout(wakeUpTimeoutRef.current);
@@ -288,18 +299,8 @@ export function VoiceAssistant() {
     return () => {
       if (wakeUpTimeoutRef.current) clearTimeout(wakeUpTimeoutRef.current);
     }
-  }, [isOpen, playWelcomeMessage, stopListening]);
+  }, [isOpen, playWelcomeMessage, stopListening, messages.length]);
 
-
-  const toggleListening = () => {
-    if (status === 'listening' || status === 'confirming') {
-      stopListening();
-    } else {
-      setInterimTranscript('');
-      recognitionRef.current?.start();
-    }
-  };
-  
   const getStatusText = () => {
     switch(status) {
         case 'listening': return 'Listening...';
@@ -350,7 +351,7 @@ export function VoiceAssistant() {
                     <div className="p-2 rounded-full bg-muted"><User className="h-5 w-5 text-muted-foreground" /></div>
                 </div>
               )}
-               {status === 'processing' && (
+               {(status === 'processing' || isChatLoading && messages.length > 0) && (
                 <div className="flex items-start gap-3 justify-start">
                     <div className="p-2 rounded-full bg-primary/20"><Bot className="h-5 w-5 text-primary" /></div>
                     <div className="max-w-[75%] rounded-lg px-4 py-2 text-sm bg-muted flex items-center gap-2">
@@ -364,10 +365,10 @@ export function VoiceAssistant() {
           <DialogFooter className="sm:justify-center border-t -mx-6 px-6 pt-4">
             {status === 'confirming' ? (
                 <div className="flex gap-4">
-                    <Button size="lg" variant="default" className="w-36 bg-green-600 hover:bg-green-700" onClick={() => handleAiInteraction('yes')}>
+                    <Button size="lg" variant="default" className="w-36 bg-green-600 hover:bg-green-700" onClick={() => handleConfirmation('yes')}>
                         <Check className="mr-2"/> Yes
                     </Button>
-                     <Button size="lg" variant="destructive" className="w-36" onClick={() => handleAiInteraction('no')}>
+                     <Button size="lg" variant="destructive" className="w-36" onClick={() => handleConfirmation('no')}>
                         <X className="mr-2"/> No
                     </Button>
                 </div>
@@ -375,25 +376,14 @@ export function VoiceAssistant() {
               <div className="flex gap-4">
                 <Button
                   size="lg"
-                  variant='default'
+                  variant={status === 'listening' ? 'destructive' : 'default'}
                   onClick={toggleListening}
                   className="w-48"
-                  disabled={status === 'processing' || status === 'speaking' || isChatLoading || status === 'listening'}
+                  disabled={status === 'processing' || status === 'speaking' || isChatLoading}
                   >
-                  <Mic className="mr-2" />
-                  Start Listening
+                  {status === 'listening' ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
+                  {status === 'listening' ? 'Stop Listening' : 'Start Listening'}
                 </Button>
-                {status === 'listening' && (
-                  <Button
-                    size="lg"
-                    variant='destructive'
-                    onClick={stopListening}
-                    className="w-48"
-                    >
-                    <MicOff className="mr-2" />
-                    Stop Listening
-                  </Button>
-                )}
               </div>
             )}
           </DialogFooter>
@@ -403,3 +393,5 @@ export function VoiceAssistant() {
     </>
   );
 }
+
+    
