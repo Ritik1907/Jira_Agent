@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { addCommentToJiraIssue } from './add-comment-to-jira-issue';
+import { googleAI } from '@genkit-ai/googleai';
 
 // Schemas
 const ProcessStandupUpdateInputSchema = z.object({
@@ -107,7 +108,7 @@ const processStandupUpdateFlow = ai.defineFlow(
 
     const { output: structuredSummary } = await ai.generate({
       prompt: summaryPrompt,
-      model: ai.model("googleai/gemini-2.0-flash"),
+      model: googleAI.model("gemini-1.5-flash"),
       context: {
         participantName: input.participantName,
         updateText: input.updateText,

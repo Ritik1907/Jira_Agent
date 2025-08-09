@@ -12,6 +12,7 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { searchJira } from '@/lib/actions';
 import { textToSpeech } from './text-to-speech';
+import { googleAI } from '@genkit-ai/googleai';
 
 // Schemas
 const StartStandupInputSchema = z.object({
@@ -102,7 +103,7 @@ const standupConductorFlow = ai.defineFlow(
 
     const { text: welcomeText } = await ai.generate({
       prompt: prompt,
-      model: ai.model("googleai/gemini-2.0-flash"),
+      model: googleAI.model("gemini-1.5-flash"),
       context: {
         firstUser,
       },
