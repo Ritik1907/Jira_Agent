@@ -8,7 +8,7 @@
  * - VoiceAssistantOutput - The return type for the voiceAssistant function.
  */
 
-import { ai } from '@/ai/genkit';
+import { ai, runner } from '@/ai/genkit';
 import { z } from 'zod';
 import wav from 'wav';
 import { googleAI } from '@genkit-ai/googleai';
@@ -65,7 +65,7 @@ const searchJiraTool = ai.defineTool(
         description: 'Searches Jira for issues using a natural language query.',
         inputSchema: z.object({
             query: z.string().describe('The user\'s search query, e.g., "my open bugs" or "stories in the current sprint".'),
-            // Credentials are now part of the input schema
+            // These are provided at runtime by the flow, not by the LLM
             jiraUrl: z.string(),
             jiraEmail: z.string(),
             jiraApiToken: z.string(),
@@ -84,7 +84,8 @@ const searchJiraTool = ai.defineTool(
             jiraApiToken,
         });
         if ('error' in results) {
-            throw new Error(`Jira search failed: ${results.error}`);
+            // Let the LLM handle the error response
+            return [{ key: 'ERROR', summary: `Jira search failed: ${results.error}` }];
         }
         return results.map(issue => ({ key: issue.key, summary: issue.summary }));
     }
@@ -129,26 +130,31 @@ const voiceAssistantFlow = ai.defineFlow(
   },
   async ({ query, jiraUrl, jiraEmail, jiraApiToken }) => {
     
-    const { text, toolCalls } = await ai.generate({
-      model: googleAI.model('gemini-1.5-flash'),
-      tools: [createJiraTicketTool, searchJiraTool],
-      prompt: `You are a helpful voice assistant. Your response will be read aloud, so keep it concise and conversational.
-      User's query: "${query}"`,
-      config: {
-        temperature: 0.3,
-      }
-    });
+    // The tools available to the AI for this flow
+    const tools = [createJiraTicketTool, searchJiraTool];
 
-    let responseText = text;
+    const runner = ai.prompt(
+        `You are a helpful voice assistant. Your response will be read aloud, so keep it concise and conversational.
+        User's query: "${query}"`,
+        {
+            model: googleAI.model('gemini-1.5-flash'),
+            tools,
+            config: { temperature: 0.3 }
+        }
+    );
+
+    let response = await runner();
+    let responseText = '';
     let actionUrl: string | undefined;
 
-    if (toolCalls && toolCalls.length > 0) {
-        const toolCall = toolCalls[0];
+    // This loop handles the tool-calling logic
+    while (response.isToolRequest()) {
+        const toolRequest = response.toolRequest!;
         let toolResult;
 
-        if (toolCall.tool === 'createJiraTicket') {
-            toolResult = await toolCall.run();
-            const ticketDetails = toolResult as z.infer<typeof createJiraTicketTool.outputSchema>;
+        if (toolRequest.tool === 'createJiraTicket') {
+             toolResult = await createJiraTicketTool.run(toolRequest.input);
+             const ticketDetails = toolResult as z.infer<typeof createJiraTicketTool.outputSchema>;
             
             const getIssueTypeId = (typeName: string) => {
                 switch (typeName?.toLowerCase()) {
@@ -184,30 +190,49 @@ const voiceAssistantFlow = ai.defineFlow(
             actionUrl = createUrl.toString();
             responseText = `I've prepared a new ${ticketDetails.issueType} for you titled "${ticketDetails.summary}". I can open it in Jira for you to review. Just say 'yes' to proceed.`
 
-        } else if (toolCall.tool === 'searchJira') {
-            if (!jiraUrl || !jiraEmail || !jiraApiToken) {
-                // This message is for the LLM. It will re-ask the user.
-                 responseText = "I can help with that! I'll need your Jira email, API token, and instance URL to perform that search.";
-            } else {
-                 toolResult = await toolCall.run({ jiraUrl, jiraEmail, jiraApiToken });
+        } else if (toolRequest.tool === 'searchJira') {
+             if (!jiraUrl || !jiraEmail || !jiraApiToken) {
+                 // The LLM will now respond to this.
+                 response = await runner(
+                     'Tell the user you need their Jira credentials (email, API token, and instance URL) to perform the search.'
+                 );
+                 break;
+             } else {
+                 // Inject credentials into the tool call
+                 const toolInputWithCreds = { 
+                     ...toolRequest.input, 
+                     jiraUrl, 
+                     jiraEmail, 
+                     jiraApiToken 
+                 };
+                 toolResult = await searchJiraTool.run(toolInputWithCreds);
+                 
                  const issues = toolResult as z.infer<typeof searchJiraTool.outputSchema>;
-                if (issues.length === 0) {
-                    responseText = "I couldn't find any issues matching your search.";
-                } else if (issues.length === 1) {
-                    responseText = `I found one issue: ${issues[0].key}, ${issues[0].summary}.`;
-                } else {
-                    responseText = `I found ${issues.length} issues. The first few are: ${issues.slice(0, 3).map(i => i.key).join(', ')}.`;
-                }
-            }
+                 if (issues.length === 0) {
+                     responseText = "I couldn't find any issues matching your search.";
+                 } else if (issues.length === 1) {
+                     responseText = `I found one issue: ${issues[0].key}, ${issues[0].summary}.`;
+                 } else {
+                     responseText = `I found ${issues.length} issues. The first few are: ${issues.slice(0, 3).map(i => i.key).join(', ')}.`;
+                 }
+             }
+        }
+        // If we handled a tool, break the loop as we have our text.
+        if (responseText) {
+            break;
         }
     }
-
+    
+    // If there was no tool call, get the text from the response
+    if (!responseText) {
+        responseText = response.text;
+    }
 
     if (!responseText) {
       throw new Error('No text response was generated.');
     }
 
-    // Convert the generated text response to speech.
+    // Convert the final text response to speech.
     const { media } = await ai.generate({
       model: googleAI.model('gemini-2.5-flash-preview-tts'),
       config: {
