@@ -8,7 +8,7 @@
  * - VoiceAssistantOutput - The return type for the voiceAssistant function.
  */
 
-import { ai, runner } from '@/ai/genkit';
+import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import wav from 'wav';
 import { googleAI } from '@genkit-ai/googleai';
@@ -65,18 +65,20 @@ const searchJiraTool = ai.defineTool(
         description: 'Searches Jira for issues using a natural language query.',
         inputSchema: z.object({
             query: z.string().describe('The user\'s search query, e.g., "my open bugs" or "stories in the current sprint".'),
-            // These are provided at runtime by the flow, not by the LLM
-            jiraUrl: z.string(),
-            jiraEmail: z.string(),
-            jiraApiToken: z.string(),
         }),
         outputSchema: z.array(z.object({
             key: z.string(),
             summary: z.string(),
         })),
     },
-    async ({ query, jiraUrl, jiraEmail, jiraApiToken }) => {
-        const { jqlQuery } = await englishToJqlConversion({ englishQuery: query });
+    async (input, context) => {
+        const { jiraUrl, jiraEmail, jiraApiToken } = context as VoiceAssistantInput;
+        
+        if (!jiraUrl || !jiraEmail || !jiraApiToken) {
+            throw new Error('Jira credentials are not configured.');
+        }
+
+        const { jqlQuery } = await englishToJqlConversion({ englishQuery: input.query });
         const results = await searchJira({
             jql: jqlQuery,
             jiraUrl,
@@ -85,7 +87,7 @@ const searchJiraTool = ai.defineTool(
         });
         if ('error' in results) {
             // Let the LLM handle the error response
-            return [{ key: 'ERROR', summary: `Jira search failed: ${results.error}` }];
+            throw new Error(`Jira search failed: ${results.error}`);
         }
         return results.map(issue => ({ key: issue.key, summary: issue.summary }));
     }
@@ -128,12 +130,13 @@ const voiceAssistantFlow = ai.defineFlow(
     inputSchema: VoiceAssistantInputSchema,
     outputSchema: VoiceAssistantOutputSchema,
   },
-  async ({ query, jiraUrl, jiraEmail, jiraApiToken }) => {
+  async (input) => {
+    const { query, jiraUrl, jiraEmail, jiraApiToken } = input;
     
     // The tools available to the AI for this flow
     const tools = [createJiraTicketTool, searchJiraTool];
-
-    const runner = ai.prompt(
+    
+    const prompt = ai.prompt(
         `You are a helpful voice assistant. Your response will be read aloud, so keep it concise and conversational.
         User's query: "${query}"`,
         {
@@ -143,18 +146,18 @@ const voiceAssistantFlow = ai.defineFlow(
         }
     );
 
-    let response = await runner();
+    const response = await prompt.run(input); // Pass the input object as context
     let responseText = '';
     let actionUrl: string | undefined;
 
-    // This loop handles the tool-calling logic
-    while (response.isToolRequest()) {
-        const toolRequest = response.toolRequest!;
+    const toolRequest = response.toolRequest();
+    
+    if (toolRequest) {
         let toolResult;
 
         if (toolRequest.tool === 'createJiraTicket') {
-             toolResult = await createJiraTicketTool.run(toolRequest.input);
-             const ticketDetails = toolResult as z.infer<typeof createJiraTicketTool.outputSchema>;
+             const result = await createJiraTicketTool.run(toolRequest.input);
+             const ticketDetails = result as z.infer<typeof createJiraTicketTool.outputSchema>;
             
             const getIssueTypeId = (typeName: string) => {
                 switch (typeName?.toLowerCase()) {
@@ -192,22 +195,9 @@ const voiceAssistantFlow = ai.defineFlow(
 
         } else if (toolRequest.tool === 'searchJira') {
              if (!jiraUrl || !jiraEmail || !jiraApiToken) {
-                 // The LLM will now respond to this.
-                 response = await runner(
-                     'Tell the user you need their Jira credentials (email, API token, and instance URL) to perform the search.'
-                 );
-                 break;
+                 responseText = 'Tell the user you need their Jira credentials (email, API token, and instance URL) to perform the search.';
              } else {
-                 // Inject credentials into the tool call
-                 const toolInputWithCreds = { 
-                     ...toolRequest.input, 
-                     jiraUrl, 
-                     jiraEmail, 
-                     jiraApiToken 
-                 };
-                 toolResult = await searchJiraTool.run(toolInputWithCreds);
-                 
-                 const issues = toolResult as z.infer<typeof searchJiraTool.outputSchema>;
+                 const issues = await searchJiraTool.run(toolRequest.input, {jiraUrl, jiraEmail, jiraApiToken});
                  if (issues.length === 0) {
                      responseText = "I couldn't find any issues matching your search.";
                  } else if (issues.length === 1) {
@@ -217,14 +207,7 @@ const voiceAssistantFlow = ai.defineFlow(
                  }
              }
         }
-        // If we handled a tool, break the loop as we have our text.
-        if (responseText) {
-            break;
-        }
-    }
-    
-    // If there was no tool call, get the text from the response
-    if (!responseText) {
+    } else {
         responseText = response.text;
     }
 
