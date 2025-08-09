@@ -58,39 +58,6 @@ const createJiraTicketTool = ai.defineTool(
     },
     async (input) => createTicketFromPrompt(input)
 );
-
-const searchJiraTool = ai.defineTool(
-    {
-        name: 'searchJira',
-        description: 'Searches Jira for issues using a natural language query. Requires the user\'s Jira credentials.',
-        inputSchema: z.object({
-            query: z.string().describe('The user\'s search query, e.g., "my open bugs" or "stories in the current sprint".'),
-            jiraUrl: z.string().describe("The user's Jira instance URL."),
-            jiraEmail: z.string().describe("The user's email for Jira."),
-            jiraApiToken: z.string().describe("The user's Jira API token."),
-        }),
-        outputSchema: z.array(z.object({
-            key: z.string(),
-            summary: z.string(),
-        })),
-    },
-    async ({ query, jiraUrl, jiraEmail, jiraApiToken }) => {
-        if (!jiraUrl || !jiraEmail || !jiraApiToken) {
-            throw new Error("I can help with that! I'll need your Jira email, API token, and instance URL to search for that.");
-        }
-        const { jqlQuery } = await englishToJqlConversion({ englishQuery: query });
-        const results = await searchJira({
-            jql: jqlQuery,
-            jiraUrl,
-            jiraEmail,
-            jiraApiToken,
-        });
-        if ('error' in results) {
-            throw new Error(`Jira search failed: ${results.error}`);
-        }
-        return results.map(issue => ({ key: issue.key, summary: issue.summary }));
-    }
-);
 // #endregion
 
 
@@ -131,19 +98,44 @@ const voiceAssistantFlow = ai.defineFlow(
   },
   async ({ query, jiraUrl, jiraEmail, jiraApiToken }) => {
     
-    // Always provide Jira credentials to the context so tools can use them.
-    const context: Record<string, any> = {
-        jiraUrl: jiraUrl || '',
-        jiraEmail: jiraEmail || '',
-        jiraApiToken: jiraApiToken || '',
-    };
+    // Define the search tool within the flow to capture credentials in its scope.
+    const searchJiraTool = ai.defineTool(
+        {
+            name: 'searchJira',
+            description: 'Searches Jira for issues using a natural language query.',
+            inputSchema: z.object({
+                query: z.string().describe('The user\'s search query, e.g., "my open bugs" or "stories in the current sprint".'),
+            }),
+            outputSchema: z.array(z.object({
+                key: z.string(),
+                summary: z.string(),
+            })),
+        },
+        async ({ query }) => {
+            if (!jiraUrl || !jiraEmail || !jiraApiToken) {
+                // This message is for the LLM. It will re-ask the user.
+                throw new Error("I can help with that! I'll need your Jira email, API token, and instance URL to search for that.");
+            }
+            const { jqlQuery } = await englishToJqlConversion({ englishQuery: query });
+            const results = await searchJira({
+                jql: jqlQuery,
+                jiraUrl,
+                jiraEmail,
+                jiraApiToken,
+            });
+            if ('error' in results) {
+                throw new Error(`Jira search failed: ${results.error}`);
+            }
+            return results.map(issue => ({ key: issue.key, summary: issue.summary }));
+        }
+    );
+
 
     const { text, toolCalls } = await ai.generate({
       model: googleAI.model('gemini-1.5-flash'),
       tools: [createJiraTicketTool, searchJiraTool],
       prompt: `You are a helpful voice assistant. Your response will be read aloud, so keep it concise and conversational.
       User's query: "${query}"`,
-      context,
       config: {
         temperature: 0.3,
       }
