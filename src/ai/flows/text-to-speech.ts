@@ -19,6 +19,7 @@ export type TextToSpeechInput = z.infer<typeof TextToSpeechInputSchema>;
 
 const TextToSpeechOutputSchema = z.object({
   audio: z.string().describe("The audio response as a data URI (e.g., 'data:audio/wav;base64,...')."),
+  error: z.string().optional().describe('An error message if audio generation failed.'),
 });
 export type TextToSpeechOutput = z.infer<typeof TextToSpeechOutputSchema>;
 
@@ -64,7 +65,7 @@ const textToSpeechFlow = ai.defineFlow(
   },
   async (text) => {
     if (!text) {
-      throw new Error('No text was provided for speech conversion.');
+      return { audio: '', error: 'No text was provided for speech conversion.' };
     }
     
     // Check if the prompt is for multiple speakers
@@ -101,26 +102,31 @@ const textToSpeechFlow = ai.defineFlow(
         }
     }
 
+    try {
+        // Convert the generated text response to speech.
+        const { media } = await ai.generate({
+          model: googleAI.model('gemini-2.5-flash-preview-tts'),
+          config: speechConfig,
+          prompt: text,
+        });
 
-    // Convert the generated text response to speech.
-    const { media } = await ai.generate({
-      model: googleAI.model('gemini-2.5-flash-preview-tts'),
-      config: speechConfig,
-      prompt: text,
-    });
+        if (!media || !media.url) {
+           return { audio: '', error: 'No audio media was returned from the TTS model.'};
+        }
 
-    if (!media || !media.url) {
-      throw new Error('No audio media was returned from the TTS model.');
+        const audioBuffer = Buffer.from(
+          media.url.substring(media.url.indexOf(',') + 1),
+          'base64'
+        );
+        const wavBase64 = await toWav(audioBuffer);
+
+        return {
+          audio: `data:audio/wav;base64,${wavBase64}`,
+        };
+    } catch (e) {
+        const error = e instanceof Error ? e.message : 'An unknown error occurred.';
+        console.error(`TTS Generation Failed: ${error}`);
+        return { audio: '', error: `TTS Generation Failed: ${error}` };
     }
-
-    const audioBuffer = Buffer.from(
-      media.url.substring(media.url.indexOf(',') + 1),
-      'base64'
-    );
-    const wavBase64 = await toWav(audioBuffer);
-
-    return {
-      audio: `data:audio/wav;base64,${wavBase64}`,
-    };
   }
 );

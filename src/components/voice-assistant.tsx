@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
-import { Mic, MicOff, Loader2, Bot, User, Check, X, Square } from 'lucide-react';
+import { Mic, MicOff, Loader2, Bot, User, Check, X, Square, AlertCircle } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -101,6 +101,7 @@ export function VoiceAssistant() {
   const [status, setStatus] = useState<AssistantStatus>('idle');
   const [interimTranscript, setInterimTranscript] = useState('');
   const [actionUrl, setActionUrl] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState(false);
   
   const { messages, addMessage, isLoading: isChatLoading } = useFirestoreChat();
 
@@ -115,11 +116,20 @@ export function VoiceAssistant() {
 
   const { toast } = useToast();
   
-  const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
-    if (audioRef.current) {
+  const playAudio = useCallback((audioDataUri: string | undefined, onEndCallback: () => void = () => {}) => {
+    setAudioError(false);
+    if (audioRef.current && audioDataUri) {
         audioRef.current.src = audioDataUri;
-        audioRef.current.play().catch(e => console.error("Audio play failed:", e));
+        audioRef.current.play().catch(e => {
+            console.error("Audio play failed:", e);
+            setAudioError(true);
+            onEndCallback(); // Ensure callback is called on error too
+        });
         audioRef.current.onended = onEndCallback;
+    } else {
+        // If there's no audio data, just call the onEnd callback immediately.
+        if (!audioDataUri) setAudioError(true);
+        onEndCallback();
     }
   }, []);
 
@@ -264,9 +274,9 @@ export function VoiceAssistant() {
     setStatus('processing');
     addMessage({ role: 'assistant', content: WELCOME_MESSAGE }, true);
     try {
-      const { audio } = await textToSpeech(WELCOME_MESSAGE);
+      const result = await textToSpeech(WELCOME_MESSAGE);
       setStatus('speaking');
-      playAudio(audio, () => setStatus('idle'));
+      playAudio(result.audio, () => setStatus('idle'));
     } catch(e) {
        console.error("Failed to play welcome message", e);
        toast({
@@ -283,6 +293,7 @@ export function VoiceAssistant() {
     if (isOpen) {
       setInterimTranscript('');
       finalTranscriptRef.current = '';
+      setAudioError(false);
       if (messages.length === 0) {
           wakeUpTimeoutRef.current = setTimeout(() => {
             playWelcomeMessage();
@@ -325,6 +336,13 @@ export function VoiceAssistant() {
           </DialogHeader>
           
           <AssistantAvatar status={status} />
+          
+          {audioError && (
+              <div className="flex items-center justify-center gap-2 text-sm text-destructive-foreground bg-destructive/80 p-2 rounded-md">
+                  <AlertCircle className="h-4 w-4" />
+                  <span>Audio is unavailable. Check rate limits.</span>
+              </div>
+          )}
 
           <ScrollArea className="flex-1 -mx-6 px-6 border-t pt-4">
             <div className="space-y-4 py-4">
@@ -402,5 +420,3 @@ export function VoiceAssistant() {
     </>
   );
 }
-
-    
