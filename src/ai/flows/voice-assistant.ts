@@ -131,12 +131,12 @@ const voiceAssistantFlow = ai.defineFlow(
   },
   async ({ query, jiraUrl, jiraEmail, jiraApiToken }) => {
     
-    const context: Record<string, any> = {};
-    if (jiraUrl && jiraEmail && jiraApiToken) {
-        context.jiraUrl = jiraUrl;
-        context.jiraEmail = jiraEmail;
-        context.jiraApiToken = jiraApiToken;
-    }
+    // Always provide Jira credentials to the context so tools can use them.
+    const context: Record<string, any> = {
+        jiraUrl: jiraUrl || '',
+        jiraEmail: jiraEmail || '',
+        jiraApiToken: jiraApiToken || '',
+    };
 
     const { text, toolCalls } = await ai.generate({
       model: googleAI.model('gemini-1.5-flash'),
