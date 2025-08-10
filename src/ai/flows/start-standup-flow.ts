@@ -8,7 +8,7 @@
  * - StartStandupOutput - The return type for the flow.
  */
 
-import { ai } from '@/ai/genkit';
+import { standupAi } from '@/ai/standup-genkit';
 import { z } from 'zod';
 import { searchJira } from '@/lib/actions';
 import { textToSpeech } from './text-to-speech';
@@ -31,7 +31,7 @@ export type StartStandupOutput = z.infer<typeof StartStandupOutputSchema>;
 
 
 // Tool to get users from a Jira project
-const getJiraUsersTool = ai.defineTool(
+const getJiraUsersTool = standupAi.defineTool(
   {
     name: 'getJiraUsers',
     description: 'Gets a unique list of users assigned to issues in a specific Jira project.',
@@ -73,7 +73,7 @@ export async function runStandupFlow(input: StartStandupInput): Promise<StartSta
 
 
 // Main flow
-const standupConductorFlow = ai.defineFlow(
+const standupConductorFlow = standupAi.defineFlow(
   {
     name: 'standupConductorFlow',
     inputSchema: StartStandupInputSchema,
@@ -101,7 +101,7 @@ const standupConductorFlow = ai.defineFlow(
       
       Example: "Good morning, team! Time for our daily standup. Let's kick things off with {{firstUser}}. What's your update?"`;
 
-    const { text: welcomeText } = await ai.generate({
+    const { text: welcomeText } = await standupAi.generate({
       prompt: prompt,
       model: googleAI.model("gemini-1.5-flash"),
       context: {

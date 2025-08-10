@@ -10,4 +10,4 @@ import '@/ai/flows/voice-assistant.ts';
 import '@/ai/flows/text-to-speech.ts';
 import '@/ai/flows/process-standup-update.ts';
 import '@/ai/flows/add-comment-to-jira-issue.ts';
-
+import '@/ai/flows/start-standup-flow.ts';

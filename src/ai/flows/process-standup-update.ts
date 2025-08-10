@@ -8,7 +8,7 @@
  * - ProcessStandupUpdateOutput - The return type for the flow.
  */
 
-import { ai } from '@/ai/genkit';
+import { standupAi } from '@/ai/standup-genkit';
 import { z } from 'zod';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -33,7 +33,7 @@ const ProcessStandupUpdateOutputSchema = z.object({
 export type ProcessStandupUpdateOutput = z.infer<typeof ProcessStandupUpdateOutputSchema>;
 
 // Tool to extract Jira ticket keys from text
-const extractJiraKeysTool = ai.defineTool(
+const extractJiraKeysTool = standupAi.defineTool(
   {
     name: 'extractJiraKeys',
     description: 'Extracts all Jira ticket keys (e.g., PROJ-123) from a given text.',
@@ -51,7 +51,7 @@ const extractJiraKeysTool = ai.defineTool(
   }
 );
 
-const addCommentTool = ai.defineTool({
+const addCommentTool = standupAi.defineTool({
     name: 'addCommentToJira',
     description: 'Adds a comment to a specific Jira issue.',
     inputSchema: z.object({
@@ -77,7 +77,7 @@ export async function processStandupUpdate(input: ProcessStandupUpdateInput): Pr
 
 
 // Main flow
-const processStandupUpdateFlow = ai.defineFlow(
+const processStandupUpdateFlow = standupAi.defineFlow(
   {
     name: 'processStandupUpdateFlow',
     inputSchema: ProcessStandupUpdateInputSchema,
@@ -106,7 +106,7 @@ const processStandupUpdateFlow = ai.defineFlow(
     
     Your response should be structured as a JSON object with a "summary" and an optional "blockers" field.`;
 
-    const { output: structuredSummary } = await ai.generate({
+    const { output: structuredSummary } = await standupAi.generate({
       prompt: summaryPrompt,
       model: googleAI.model("gemini-1.5-flash"),
       context: {
