@@ -65,25 +65,22 @@ const searchJiraTool = ai.defineTool(
         description: 'Searches Jira for issues using a natural language query.',
         inputSchema: z.object({
             query: z.string().describe('The user\'s search query, e.g., "my open bugs" or "stories in the current sprint".'),
+            jiraUrl: z.string(),
+            jiraEmail: z.string(),
+            jiraApiToken: z.string(),
         }),
         outputSchema: z.array(z.object({
             key: z.string(),
             summary: z.string(),
         })),
     },
-    async (input, context) => {
-        const { jiraUrl, jiraEmail, jiraApiToken } = context as VoiceAssistantInput;
-        
-        if (!jiraUrl || !jiraEmail || !jiraApiToken) {
-            throw new Error('Jira credentials are not configured.');
-        }
-
+    async (input) => {
         const { jqlQuery } = await englishToJqlConversion({ englishQuery: input.query });
         const results = await searchJira({
             jql: jqlQuery,
-            jiraUrl,
-            jiraEmail,
-            jiraApiToken,
+            jiraUrl: input.jiraUrl,
+            jiraEmail: input.jiraEmail,
+            jiraApiToken: input.jiraApiToken,
         });
         if ('error' in results) {
             // Let the LLM handle the error response
@@ -104,31 +101,23 @@ const voiceAssistantFlow = ai.defineFlow(
   async (input) => {
     const { query, jiraUrl, jiraEmail, jiraApiToken } = input;
     
-    // The tools available to the AI for this flow
-    const tools = [createJiraTicketTool, searchJiraTool];
-    
     const llm = ai.prompt(
         `You are a helpful voice assistant. Your response will be read aloud, so keep it concise and conversational.
         User's query: "${query}"`,
         {
             model: googleAI.model('gemini-1.5-flash'),
-            tools,
+            tools: [createJiraTicketTool, searchJiraTool],
             config: { temperature: 0.3 }
         }
     );
 
-    const llmResponse = await llm.run(input); // Pass the input object as context
+    const llmResponse = await llm.run(input);
     let responseText = '';
     let actionUrl: string | undefined;
-
-    const toolRequest = llmResponse.toolRequest();
     
-    if (toolRequest) {
-        let toolResult;
-
-        if (toolRequest.tool === 'createJiraTicket') {
-             const result = await createJiraTicketTool.run(toolRequest.input);
-             const ticketDetails = result as z.infer<typeof createJiraTicketTool.outputSchema>;
+    if (llmResponse.toolRequest) {
+        if (llmResponse.toolRequest.tool === 'createJiraTicket') {
+             const ticketDetails = await createJiraTicketTool.run(llmResponse.toolRequest.input);
             
             const getIssueTypeId = (typeName: string) => {
                 switch (typeName?.toLowerCase()) {
@@ -149,33 +138,47 @@ const voiceAssistantFlow = ai.defineFlow(
                 }
             }
             const { JIRA_URL } = credentials;
-            const createUrl = new URL(`${JIRA_URL}/secure/CreateIssueDetails!init.jspa`);
-            createUrl.searchParams.set('projectKey', ticketDetails.projectKey);
-            createUrl.searchParams.set('issuetype', getIssueTypeId(ticketDetails.issueType));
-            createUrl.searchParams.set('summary', ticketDetails.summary);
-            createUrl.searchParams.set('description', ticketDetails.description);
-            if (ticketDetails.priority) {
-                createUrl.searchParams.set('priority', getPriorityId(ticketDetails.priority));
+            if (!JIRA_URL) {
+                 responseText = "I can't open Jira because the base URL isn't set up on the server.";
+            } else {
+                const createUrl = new URL(`${JIRA_URL}/secure/CreateIssueDetails!init.jspa`);
+                createUrl.searchParams.set('projectKey', ticketDetails.projectKey);
+                createUrl.searchParams.set('issuetype', getIssueTypeId(ticketDetails.issueType));
+                createUrl.searchParams.set('summary', ticketDetails.summary);
+                createUrl.searchParams.set('description', ticketDetails.description);
+                if (ticketDetails.priority) {
+                    createUrl.searchParams.set('priority', getPriorityId(ticketDetails.priority));
+                }
+                if (ticketDetails.assignee) {
+                    createUrl.searchParams.set('assignee', ticketDetails.assignee === 'me' ? '' : ticketDetails.assignee);
+                }
+                
+                actionUrl = createUrl.toString();
+                responseText = `I've prepared a new ${ticketDetails.issueType} for you titled "${ticketDetails.summary}". I can open it in Jira for you to review. Just say 'yes' to proceed.`
             }
-            if (ticketDetails.assignee) {
-                createUrl.searchParams.set('assignee', ticketDetails.assignee === 'me' ? '' : ticketDetails.assignee);
-            }
-            
-            actionUrl = createUrl.toString();
-            responseText = `I've prepared a new ${ticketDetails.issueType} for you titled "${ticketDetails.summary}". I can open it in Jira for you to review. Just say 'yes' to proceed.`
 
-        } else if (toolRequest.tool === 'searchJira') {
+        } else if (llmResponse.toolRequest.tool === 'searchJira') {
              if (!jiraUrl || !jiraEmail || !jiraApiToken) {
-                 responseText = 'Tell the user you need their Jira credentials (email, API token, and instance URL) to perform the search.';
+                 const finalResponse = await llm.run({
+                    context: llmResponse.toolRequest.history(),
+                    prompt: 'The user has not provided their Jira credentials (email, API token, or instance URL). Politely inform them that you need this information to perform the search.'
+                 });
+                 responseText = finalResponse.text;
              } else {
-                 const issues = await searchJiraTool.run(toolRequest.input, {jiraUrl, jiraEmail, jiraApiToken});
-                 if (issues.length === 0) {
-                     responseText = "I couldn't find any issues matching your search.";
-                 } else if (issues.length === 1) {
-                     responseText = `I found one issue: ${issues[0].key}, ${issues[0].summary}.`;
-                 } else {
-                     responseText = `I found ${issues.length} issues. The first few are: ${issues.slice(0, 3).map(i => i.key).join(', ')}.`;
-                 }
+                 const issues = await searchJiraTool.run({
+                    ...llmResponse.toolRequest.input,
+                    jiraUrl,
+                    jiraEmail,
+                    jiraApiToken
+                 });
+                 const finalResponse = await llm.run({
+                    context: [
+                      ...llmResponse.toolRequest.history(),
+                      { toolResult: { tool: 'searchJira', result: issues } }
+                    ],
+                    prompt: 'Summarize the search results for the user. If there are no results, say so. If there are a few, list them. If there are many, list the first few.'
+                 });
+                 responseText = finalResponse.text;
              }
         }
     } else {
@@ -183,7 +186,7 @@ const voiceAssistantFlow = ai.defineFlow(
     }
 
     if (!responseText) {
-      throw new Error('No text response was generated.');
+      responseText = "I'm not sure how to respond to that. Can you try again?";
     }
     
     const ttsResult = await textToSpeech(responseText);
