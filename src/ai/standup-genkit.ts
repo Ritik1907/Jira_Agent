@@ -1,4 +1,6 @@
 
+'use server';
+
 import {genkit} from 'genkit';
 import {googleAI} from '@genkit-ai/googleai';
 
@@ -9,5 +11,5 @@ export const standupAi = genkit({
     apiKey: process.env.STANDUP_GEMINI_API_KEY, // Uses the specific key for standup
     apiEndpoint: process.env.STANDUP_GEMINI_API_ENDPOINT, // Optional: Uses a specific endpoint
   })],
-  model: 'googleai/gemini-2.0-flash',
+  model: 'googleai/gemini-1.5-flash',
 });
