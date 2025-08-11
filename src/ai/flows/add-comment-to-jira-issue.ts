@@ -1,5 +1,5 @@
-
 'use server';
+
 /**
  * @fileOverview A flow to add a comment to a Jira issue.
  *
@@ -27,10 +27,6 @@ const AddCommentToJiraIssueOutputSchema = z.object({
 });
 export type AddCommentToJiraIssueOutput = z.infer<typeof AddCommentToJiraIssueOutputSchema>;
 
-export async function addCommentToJiraIssue(input: AddCommentToJiraIssueInput): Promise<AddCommentToJiraIssueOutput> {
-    return addCommentToJiraIssueFlow(input);
-}
-
 const addCommentToJiraIssueFlow = ai.defineFlow(
   {
     name: 'addCommentToJiraIssueFlow',
@@ -53,3 +49,6 @@ const addCommentToJiraIssueFlow = ai.defineFlow(
   }
 );
 
+export async function addCommentToJiraIssue(input: AddCommentToJiraIssueInput): Promise<AddCommentToJiraIssueOutput> {
+    return addCommentToJiraIssueFlow(input);
+}

@@ -1,5 +1,5 @@
-
 'use server';
+
 /**
  * @fileOverview An AI flow to start a daily standup meeting.
  *
@@ -66,12 +66,6 @@ const getJiraUsersTool = standupAi.defineTool(
 );
 
 
-// Exported function to be called from the client
-export async function runStandupFlow(input: StartStandupInput): Promise<StartStandupOutput> {
-  return standupConductorFlow(input);
-}
-
-
 // Main flow
 const standupConductorFlow = standupAi.defineFlow(
   {
@@ -124,3 +118,9 @@ const standupConductorFlow = standupAi.defineFlow(
     };
   }
 );
+
+
+// Exported function to be called from the client
+export async function runStandupFlow(input: StartStandupInput): Promise<StartStandupOutput> {
+  return standupConductorFlow(input);
+}

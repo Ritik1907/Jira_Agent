@@ -1,5 +1,5 @@
-
 'use server';
+
 /**
  * @fileOverview A voice assistant flow that can use tools to perform actions.
  *
@@ -32,12 +32,6 @@ const VoiceAssistantOutputSchema = z.object({
   actionUrl: z.string().optional().describe('An optional URL for the client to open (e.g., to create a Jira ticket).'),
 });
 export type VoiceAssistantOutput = z.infer<typeof VoiceAssistantOutputSchema>;
-
-// Exported main function
-export async function voiceAssistant(input: VoiceAssistantInput): Promise<VoiceAssistantOutput> {
-  return voiceAssistantFlow(input);
-}
-
 
 // #region AI Tools (Defined at the top level)
 const createJiraTicketTool = ai.defineTool(
@@ -101,100 +95,85 @@ const voiceAssistantFlow = ai.defineFlow(
   async (input) => {
     const { query, jiraUrl, jiraEmail, jiraApiToken } = input;
     
-    const llm = ai.prompt(
-        `You are a helpful voice assistant. Your response will be read aloud, so keep it concise and conversational.
+    const { text: responseText, toolRequest } = await ai.generate({
+      model: googleAI.model('gemini-1.5-flash'),
+      prompt: `You are a helpful voice assistant. Your response will be read aloud, so keep it concise and conversational.
         User's query: "${query}"`,
-        {
-            model: googleAI.model('gemini-1.5-flash'),
-            tools: [createJiraTicketTool, searchJiraTool],
-            config: { temperature: 0.3 }
-        }
-    );
-
-    const llmResponse = await llm.run(input);
-    let responseText = '';
+      tools: [createJiraTicketTool, searchJiraTool],
+      config: { temperature: 0.3 }
+    });
+    
+    let finalResponseText = responseText;
     let actionUrl: string | undefined;
-    
-    if (llmResponse.toolRequest) {
-        if (llmResponse.toolRequest.tool === 'createJiraTicket') {
-             const ticketDetails = await createJiraTicketTool.run(llmResponse.toolRequest.input);
-            
-            const getIssueTypeId = (typeName: string) => {
-                switch (typeName?.toLowerCase()) {
-                    case 'story': return '10001';
-                    case 'bug': return '10004';
-                    case 'epic': return '10000';
-                    case 'task': default: return '10002';
-                }
-            }
-            const getPriorityId = (priorityName?: string) => {
-                switch (priorityName?.toLowerCase()) {
-                    case 'highest': return '1';
-                    case 'high': return '2';
-                    case 'medium': return '3';
-                    case 'low': return '4';
-                    case 'lowest': return '5';
-                    default: return '3';
-                }
-            }
-            const { JIRA_URL } = credentials;
-            if (!JIRA_URL) {
-                 responseText = "I can't open Jira because the base URL isn't set up on the server.";
-            } else {
-                const createUrl = new URL(`${JIRA_URL}/secure/CreateIssueDetails!init.jspa`);
-                createUrl.searchParams.set('projectKey', ticketDetails.projectKey);
-                createUrl.searchParams.set('issuetype', getIssueTypeId(ticketDetails.issueType));
-                createUrl.searchParams.set('summary', ticketDetails.summary);
-                createUrl.searchParams.set('description', ticketDetails.description);
-                if (ticketDetails.priority) {
-                    createUrl.searchParams.set('priority', getPriorityId(ticketDetails.priority));
-                }
-                if (ticketDetails.assignee) {
-                    createUrl.searchParams.set('assignee', ticketDetails.assignee === 'me' ? '' : ticketDetails.assignee);
-                }
-                
-                actionUrl = createUrl.toString();
-                responseText = `I've prepared a new ${ticketDetails.issueType} for you titled "${ticketDetails.summary}". I can open it in Jira for you to review. Just say 'yes' to proceed.`
-            }
 
-        } else if (llmResponse.toolRequest.tool === 'searchJira') {
-             if (!jiraUrl || !jiraEmail || !jiraApiToken) {
-                 const finalResponse = await llm.run({
-                    context: llmResponse.toolRequest.history(),
-                    prompt: 'The user has not provided their Jira credentials (email, API token, or instance URL). Politely inform them that you need this information to perform the search.'
-                 });
-                 responseText = finalResponse.text;
-             } else {
-                 const issues = await searchJiraTool.run({
-                    ...llmResponse.toolRequest.input,
-                    jiraUrl,
-                    jiraEmail,
-                    jiraApiToken
-                 });
-                 const finalResponse = await llm.run({
-                    context: [
-                      ...llmResponse.toolRequest.history(),
-                      { toolResult: { tool: 'searchJira', result: issues } }
-                    ],
-                    prompt: 'Summarize the search results for the user. If there are no results, say so. If there are a few, list them. If there are many, list the first few.'
-                 });
-                 responseText = finalResponse.text;
-             }
+    if (toolRequest) {
+      const toolResponse = await toolRequest.run();
+      
+      if (toolRequest.tool === 'createJiraTicket') {
+        const ticketDetails = toolResponse.result as Awaited<ReturnType<typeof createTicketFromPrompt>>;
+        const getIssueTypeId = (typeName: string) => {
+            switch (typeName?.toLowerCase()) {
+                case 'story': return '10001';
+                case 'bug': return '10004';
+                case 'epic': return '10000';
+                case 'task': default: return '10002';
+            }
         }
-    } else {
-        responseText = llmResponse.text;
+        const getPriorityId = (priorityName?: string) => {
+            switch (priorityName?.toLowerCase()) {
+                case 'highest': return '1';
+                case 'high': return '2';
+                case 'medium': return '3';
+                case 'low': return '4';
+                case 'lowest': return '5';
+                default: return '3';
+            }
+        }
+        const { JIRA_URL } = credentials;
+        if (!JIRA_URL) {
+             finalResponseText = "I can't open Jira because the base URL isn't set up on the server.";
+        } else {
+            const createUrl = new URL(`${JIRA_URL}/secure/CreateIssueDetails!init.jspa`);
+            createUrl.searchParams.set('projectKey', ticketDetails.projectKey);
+            createUrl.searchParams.set('issuetype', getIssueTypeId(ticketDetails.issueType));
+            createUrl.searchParams.set('summary', ticketDetails.summary);
+            createUrl.searchParams.set('description', ticketDetails.description);
+            if (ticketDetails.priority) {
+                createUrl.searchParams.set('priority', getPriorityId(ticketDetails.priority));
+            }
+            if (ticketDetails.assignee) {
+                createUrl.searchParams.set('assignee', ticketDetails.assignee === 'me' ? '' : ticketDetails.assignee);
+            }
+            
+            actionUrl = createUrl.toString();
+            finalResponseText = `I've prepared a new ${ticketDetails.issueType} for you titled "${ticketDetails.summary}". I can open it in Jira for you to review. Just say 'yes' to proceed.`
+        }
+
+      } else if (toolRequest.tool === 'searchJira') {
+        const issues = toolResponse.result as Awaited<ReturnType<typeof searchJiraTool>>;
+        const { text: summaryText } = await ai.generate({
+            prompt: `Summarize the following Jira search results for the user. If there are no results, say so. If there are a few, list them. If there are many, list the first few. Results: ${JSON.stringify(issues)}`
+        });
+        finalResponseText = summaryText;
+      }
     }
 
-    if (!responseText) {
-      responseText = "I'm not sure how to respond to that. Can you try again?";
+    if (!finalResponseText) {
+      finalResponseText = "I'm not sure how to respond to that. Can you try again?";
     }
     
-    const ttsResult = await textToSpeech(responseText);
+    const ttsResult = await textToSpeech(finalResponseText);
 
     return {
-      text: responseText,
-      audio: ttsResult.audio,
+      text: finalResponseText,
+      audio: ttsResult.error ? undefined : ttsResult.audio,
       actionUrl: actionUrl,
     };
   }
 );
+
+
+// Exported main function
+export async function voiceAssistant(input: VoiceAssistantInput): Promise<VoiceAssistantOutput> {
+  return voiceAssistantFlow(input);
+}

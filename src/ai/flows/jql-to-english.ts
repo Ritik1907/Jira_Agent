@@ -1,4 +1,3 @@
-
 'use server';
 
 /**
@@ -23,12 +22,6 @@ const JqlToEnglishOutputSchema = z.object({
     .describe('The plain English explanation of the JQL query.'),
 });
 export type JqlToEnglishOutput = z.infer<typeof JqlToEnglishOutputSchema>;
-
-export async function jqlToEnglishConversion(
-  input: JqlToEnglishInput
-): Promise<JqlToEnglishOutput> {
-  return jqlToEnglishFlow(input);
-}
 
 const prompt = ai.definePrompt({
   name: 'jqlToEnglishPrompt',
@@ -55,3 +48,9 @@ const jqlToEnglishFlow = ai.defineFlow(
     return output!;
   }
 );
+
+export async function jqlToEnglishConversion(
+  input: JqlToEnglishInput
+): Promise<JqlToEnglishOutput> {
+  return jqlToEnglishFlow(input);
+}

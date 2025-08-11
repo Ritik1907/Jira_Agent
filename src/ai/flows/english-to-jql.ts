@@ -1,5 +1,3 @@
-// This file is machine-generated - edit with care!
-
 'use server';
 
 /**
@@ -23,10 +21,6 @@ const EnglishToJqlOutputSchema = z.object({
 });
 export type EnglishToJqlOutput = z.infer<typeof EnglishToJqlOutputSchema>;
 
-export async function englishToJqlConversion(input: EnglishToJqlInput): Promise<EnglishToJqlOutput> {
-  return englishToJqlFlow(input);
-}
-
 const prompt = ai.definePrompt({
   name: 'englishToJqlPrompt',
   input: {schema: EnglishToJqlInputSchema},
@@ -49,3 +43,7 @@ const englishToJqlFlow = ai.defineFlow(
     return output!;
   }
 );
+
+export async function englishToJqlConversion(input: EnglishToJqlInput): Promise<EnglishToJqlOutput> {
+  return englishToJqlFlow(input);
+}

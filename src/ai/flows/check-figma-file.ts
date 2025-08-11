@@ -1,5 +1,5 @@
-
 'use server';
+
 /**
  * @fileOverview A flow to check for Figma file updates and create a Jira ticket if changes are found.
  * 
@@ -55,11 +55,6 @@ async function getStoredTimestamp(): Promise<string> {
 async function updateStoredTimestamp(timestamp: string): Promise<void> {
   const data = JSON.stringify({ last_checked: timestamp }, null, 2);
   await fs.writeFile(statusFilePath, data, 'utf8');
-}
-
-// Exported function to run the whole process
-export async function checkFigmaAndCreateTicket(): Promise<FigmaCheckAndCreateOutput> {
-  return checkFigmaAndCreateTicketFlow();
 }
 
 // Combined flow to check for updates and create a ticket
@@ -208,3 +203,9 @@ const checkFigmaAndCreateTicketFlow = ai.defineFlow(
     };
   }
 );
+
+
+// Exported function to run the whole process
+export async function checkFigmaAndCreateTicket(): Promise<FigmaCheckAndCreateOutput> {
+  return checkFigmaAndCreateTicketFlow();
+}

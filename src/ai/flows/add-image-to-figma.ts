@@ -1,5 +1,5 @@
-
 'use server';
+
 /**
  * @fileOverview A flow to upload an image to a Figma file.
  *
@@ -25,10 +25,6 @@ const AddImageToFigmaOutputSchema = z.object({
   lastUploadedNodeId: z.string().optional(),
 });
 export type AddImageToFigmaOutput = z.infer<typeof AddImageToFigmaOutputSchema>;
-
-export async function addImageToFigma(input: AddImageToFigmaInput): Promise<AddImageToFigmaOutput> {
-  return addImageToFigmaFlow(input);
-}
 
 // Helper to convert data URI to ArrayBuffer
 async function dataUriToUint8Array(dataURI: string) {
@@ -141,3 +137,7 @@ const addImageToFigmaFlow = ai.defineFlow(
     }
   }
 );
+
+export async function addImageToFigma(input: AddImageToFigmaInput): Promise<AddImageToFigmaOutput> {
+  return addImageToFigmaFlow(input);
+}

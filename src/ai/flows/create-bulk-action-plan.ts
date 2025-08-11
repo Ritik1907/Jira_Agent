@@ -1,4 +1,3 @@
-
 'use server';
 
 /**
@@ -23,10 +22,6 @@ const CreateBulkActionPlanOutputSchema = z.object({
   reasoning: z.string().describe('A step-by-step explanation of how the JQL and target status were determined from the user command.'),
 });
 export type CreateBulkActionPlanOutput = z.infer<typeof CreateBulkActionPlanOutputSchema>;
-
-export async function createBulkActionPlan(input: CreateBulkActionPlanInput): Promise<CreateBulkActionPlanOutput> {
-  return createBulkActionPlanFlow(input);
-}
 
 const prompt = ai.definePrompt({
   name: 'createBulkActionPlanPrompt',
@@ -72,3 +67,8 @@ const createBulkActionPlanFlow = ai.defineFlow(
     return output!;
   }
 );
+
+
+export async function createBulkActionPlan(input: CreateBulkActionPlanInput): Promise<CreateBulkActionPlanOutput> {
+  return createBulkActionPlanFlow(input);
+}

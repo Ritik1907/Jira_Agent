@@ -1,4 +1,3 @@
-
 'use server';
 
 /**
@@ -28,10 +27,6 @@ const CreateTicketFromPromptOutputSchema = z.object({
   subTasks: z.array(z.string()).optional().describe('A list of sub-task summaries.'),
 });
 export type CreateTicketFromPromptOutput = z.infer<typeof CreateTicketFromPromptOutputSchema>;
-
-export async function createTicketFromPrompt(input: CreateTicketFromPromptInput): Promise<CreateTicketFromPromptOutput> {
-  return createTicketFromPromptFlow(input);
-}
 
 const prompt = ai.definePrompt({
   name: 'createTicketFromPrompt',
@@ -93,3 +88,8 @@ const createTicketFromPromptFlow = ai.defineFlow(
     return output!;
   }
 );
+
+
+export async function createTicketFromPrompt(input: CreateTicketFromPromptInput): Promise<CreateTicketFromPromptOutput> {
+  return createTicketFromPromptFlow(input);
+}

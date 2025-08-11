@@ -1,5 +1,5 @@
-
 'use server';
+
 /**
  * @fileOverview A flow to generate or modify a design image from a text prompt.
  *
@@ -21,10 +21,6 @@ const CreateFigmaDesignOutputSchema = z.object({
   imageUrl: z.string().describe("The generated image for the design, as a data URI."),
 });
 export type CreateFigmaDesignOutput = z.infer<typeof CreateFigmaDesignOutputSchema>;
-
-export async function createFigmaDesign(input: CreateFigmaDesignInput): Promise<CreateFigmaDesignOutput> {
-  return createFigmaDesignFlow(input);
-}
 
 const createFigmaDesignFlow = ai.defineFlow(
   {
@@ -58,3 +54,7 @@ const createFigmaDesignFlow = ai.defineFlow(
     };
   }
 );
+
+export async function createFigmaDesign(input: CreateFigmaDesignInput): Promise<CreateFigmaDesignOutput> {
+  return createFigmaDesignFlow(input);
+}

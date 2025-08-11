@@ -1,5 +1,5 @@
-
 'use server';
+
 /**
  * @fileOverview A flow to convert text to speech.
  *
@@ -22,11 +22,6 @@ const TextToSpeechOutputSchema = z.object({
   error: z.string().optional().describe('An error message if audio generation failed.'),
 });
 export type TextToSpeechOutput = z.infer<typeof TextToSpeechOutputSchema>;
-
-// Exported main function
-export async function textToSpeech(input: TextToSpeechInput): Promise<TextToSpeechOutput> {
-  return textToSpeechFlow(input);
-}
 
 // Helper to convert raw PCM audio buffer to a Base64 encoded WAV file
 async function toWav(
@@ -130,3 +125,9 @@ const textToSpeechFlow = standupAi.defineFlow(
     }
   }
 );
+
+
+// Exported main function
+export async function textToSpeech(input: TextToSpeechInput): Promise<TextToSpeechOutput> {
+  return textToSpeechFlow(input);
+}

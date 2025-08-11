@@ -1,5 +1,5 @@
-
 'use server';
+
 /**
  * @fileOverview An AI flow to process a user's daily standup update.
  *
@@ -68,13 +68,6 @@ const addCommentTool = standupAi.defineTool({
     const result = await addCommentToJiraIssue(input);
     return { success: result.success };
 });
-
-
-// Exported function to be called from the client
-export async function processStandupUpdate(input: ProcessStandupUpdateInput): Promise<ProcessStandupUpdateOutput> {
-  return processStandupUpdateFlow(input);
-}
-
 
 // Main flow
 const processStandupUpdateFlow = standupAi.defineFlow(
@@ -158,3 +151,9 @@ const processStandupUpdateFlow = standupAi.defineFlow(
     return { ...structuredSummary, mentionedKeys: keys };
   }
 );
+
+
+// Exported function to be called from the client
+export async function processStandupUpdate(input: ProcessStandupUpdateInput): Promise<ProcessStandupUpdateOutput> {
+  return processStandupUpdateFlow(input);
+}
