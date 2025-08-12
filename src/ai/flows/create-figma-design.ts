@@ -32,6 +32,14 @@ const createFigmaDesignFlow = ai.defineFlow(
   },
   async ({ prompt, baseImageUrl }) => {
     
+    // Gracefully handle missing or placeholder API keys to prevent crashes.
+    if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.includes("YOUR_API_KEY")) {
+        return {
+            imageUrl: 'https://placehold.co/1024x576.png',
+            description: "A valid Google AI API key is required to generate designs. Please add your key to the .env file and restart the server. This is a sample response.",
+        };
+    }
+    
     // Since direct image generation can be restricted, we will generate a detailed description
     // of the design and use a placeholder image. This ensures compatibility with standard API keys.
     const descriptionPrompt = `You are a professional UI/UX designer. A user has requested a design.
