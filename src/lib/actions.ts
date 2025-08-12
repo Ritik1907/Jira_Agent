@@ -43,7 +43,7 @@ export async function searchJira(params: SearchJiraParams): Promise<JiraIssue[] 
   const { jql, jiraUrl, jiraEmail, jiraApiToken } = params;
 
   if (!jiraUrl || !jiraEmail || !jiraApiToken) {
-    return { error: "Jira configuration is missing." };
+    return { error: "Jira configuration is missing in the sidebar." };
   }
   
   const endpoint = new URL(`/rest/api/3/search`, jiraUrl).toString();
@@ -68,9 +68,22 @@ export async function searchJira(params: SearchJiraParams): Promise<JiraIssue[] 
     });
 
     if (!response.ok) {
-        const errorData = await response.text();
-        console.error("Jira API Error:", errorData);
-        return { error: `Jira API request failed with status ${response.status}. Check console for details.` };
+        const errorText = await response.text();
+        let errorMessage = `Jira API request failed with status ${response.status}.`;
+        try {
+            // Jira often returns error messages in a specific JSON format
+            const errorJson = JSON.parse(errorText);
+            if (errorJson.errorMessages && errorJson.errorMessages.length > 0) {
+                errorMessage += ` Details: ${errorJson.errorMessages.join(' ')}`;
+            } else {
+                 errorMessage += ` Response: ${errorText}`;
+            }
+        } catch (e) {
+            // If parsing fails, just use the raw text
+            errorMessage += ` Raw response: ${errorText}`;
+        }
+        console.error("Jira API Error:", errorText);
+        return { error: errorMessage };
     }
 
     const data = await response.json();
@@ -214,4 +227,3 @@ export async function addJiraComment(params: AddCommentParams): Promise<{ succes
         return { success: false, error: message };
     }
 }
-
