@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -8,7 +9,7 @@
  * - TextToSpeechOutput - The return type for the textToSpeech function.
  */
 
-import { standupAi } from '@/ai/standup-genkit';
+import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import wav from 'wav';
 import { googleAI } from '@genkit-ai/googleai';
@@ -52,7 +53,7 @@ async function toWav(
 }
 
 // Main Text-to-Speech Flow
-const textToSpeechFlow = standupAi.defineFlow(
+const textToSpeechFlow = ai.defineFlow(
   {
     name: 'textToSpeechFlow',
     inputSchema: TextToSpeechInputSchema,
@@ -99,7 +100,7 @@ const textToSpeechFlow = standupAi.defineFlow(
 
     try {
         // Convert the generated text response to speech.
-        const { media } = await standupAi.generate({
+        const { media } = await ai.generate({
           model: googleAI.model('gemini-2.5-flash-preview-tts'),
           config: speechConfig,
           prompt: text,
