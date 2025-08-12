@@ -42,7 +42,6 @@ const createFigmaDesignFlow = ai.defineFlow(
 
     const { text: designDescription } = await ai.generate({
         prompt: descriptionPrompt,
-        model: 'gemini-1.5-flash',
     });
 
     if (!designDescription) {
