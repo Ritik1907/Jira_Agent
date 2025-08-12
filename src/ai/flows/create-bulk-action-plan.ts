@@ -62,7 +62,15 @@ const createBulkActionPlanFlow = ai.defineFlow(
     inputSchema: CreateBulkActionPlanInputSchema,
     outputSchema: CreateBulkActionPlanOutputSchema,
   },
-  async input => {
+  async (input) => {
+    // Gracefully handle missing or placeholder API keys to prevent crashes.
+    if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.includes("YOUR_API_KEY")) {
+        return {
+            jql: `status != "Done" /* Sample JQL */`,
+            targetStatus: 'Done',
+            reasoning: 'This is a sample plan because a valid API key is not configured. Please add your Google AI API key to the .env file to generate real plans.',
+        };
+    }
     const {output} = await prompt(input);
     return output!;
   }

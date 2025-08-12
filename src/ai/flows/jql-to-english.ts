@@ -43,7 +43,13 @@ const jqlToEnglishFlow = ai.defineFlow(
     inputSchema: JqlToEnglishInputSchema,
     outputSchema: JqlToEnglishOutputSchema,
   },
-  async input => {
+  async (input) => {
+    // Gracefully handle missing or placeholder API keys to prevent crashes.
+    if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.includes("YOUR_API_KEY")) {
+        return {
+            englishExplanation: `This is a sample explanation. Please add a valid Google AI API key in your .env file to get a real explanation for your query: \`${input.jqlQuery}\``,
+        };
+    }
     const {output} = await prompt(input);
     return output!;
   }

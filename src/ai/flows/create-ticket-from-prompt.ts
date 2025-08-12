@@ -83,7 +83,16 @@ const createTicketFromPromptFlow = ai.defineFlow(
     inputSchema: CreateTicketFromPromptInputSchema,
     outputSchema: CreateTicketFromPromptOutputSchema,
   },
-  async input => {
+  async (input) => {
+    // Gracefully handle missing or placeholder API keys to prevent crashes.
+    if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.includes("YOUR_API_KEY")) {
+        return {
+            projectKey: 'PROJ',
+            summary: 'Sample Ticket - Invalid API Key',
+            description: `This is a sample ticket generated because a valid API key was not provided. The original prompt was: "${input.prompt}"`,
+            issueType: 'Task',
+        };
+    }
     const {output} = await prompt(input);
     return output!;
   }

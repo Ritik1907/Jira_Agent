@@ -38,7 +38,15 @@ const englishToJqlFlow = ai.defineFlow(
     inputSchema: EnglishToJqlInputSchema,
     outputSchema: EnglishToJqlOutputSchema,
   },
-  async input => {
+  async (input) => {
+    // Gracefully handle missing or placeholder API keys to prevent crashes.
+    if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.includes("YOUR_API_KEY")) {
+        // Return a sample response instead of throwing an error.
+        return {
+            jqlQuery: `project = "PROJ" AND summary ~ "${input.englishQuery.substring(0, 20)}..." /* Sample JQL - Add a valid API key */`,
+        };
+    }
+
     const {output} = await prompt(input);
     return output!;
   }
