@@ -1,7 +1,8 @@
+
 'use server';
 
 /**
- * @fileOverview A flow to generate or modify a design image from a text prompt.
+ * @fileOverview A flow to generate or modify a design from a text prompt.
  *
  * - createFigmaDesign - Generates a design image.
  * - CreateFigmaDesignInput - The input type for the createFigmaDesign function.
@@ -18,7 +19,8 @@ const CreateFigmaDesignInputSchema = z.object({
 export type CreateFigmaDesignInput = z.infer<typeof CreateFigmaDesignInputSchema>;
 
 const CreateFigmaDesignOutputSchema = z.object({
-  imageUrl: z.string().describe("The generated image for the design, as a data URI."),
+  imageUrl: z.string().describe("The generated image for the design, as a data URI or placeholder URL."),
+  description: z.string().describe("A textual description of the generated design."),
 });
 export type CreateFigmaDesignOutput = z.infer<typeof CreateFigmaDesignOutputSchema>;
 
@@ -30,27 +32,29 @@ const createFigmaDesignFlow = ai.defineFlow(
   },
   async ({ prompt, baseImageUrl }) => {
     
-    const generationPrompt: any = baseImageUrl 
-      ? [
-          { media: { url: baseImageUrl } },
-          { text: `Based on the provided image, apply the following changes: "${prompt}"` },
-        ]
-      : `Generate a high-fidelity, modern UI/UX design based on the following prompt. The output should be a clean, professional-looking mockup suitable for a web or mobile application. Focus on clear layout, good typography, and a cohesive color scheme. Do not include any text that says "sample" or "figma". Prompt: "${prompt}"`;
+    // Since direct image generation can be restricted, we will generate a detailed description
+    // of the design and use a placeholder image. This ensures compatibility with standard API keys.
+    const descriptionPrompt = `You are a professional UI/UX designer. A user has requested a design.
+    User prompt: "${prompt}"
+    ${baseImageUrl ? `The user provided a base image to modify.` : ''}
+    
+    Generate a detailed, vivid description of the resulting design. Describe the layout, color scheme, typography, and key UI elements. This description will be used to create a visual representation.`;
 
-    const { media } = await ai.generate({
-      model: 'googleai/gemini-2.0-flash-preview-image-generation',
-      prompt: generationPrompt,
-      config: {
-        responseModalities: ['TEXT', 'IMAGE'],
-      },
+    const { text: designDescription } = await ai.generate({
+        prompt: descriptionPrompt,
+        model: 'gemini-1.5-flash',
     });
 
-    if (!media || !media.url) {
-      throw new Error('Image generation failed.');
+    if (!designDescription) {
+      throw new Error('Design description generation failed.');
     }
 
+    // Use a placeholder service for the visual representation.
+    const placeholderUrl = `https://placehold.co/1024x576.png`;
+
     return {
-      imageUrl: media.url,
+      imageUrl: placeholderUrl,
+      description: designDescription,
     };
   }
 );

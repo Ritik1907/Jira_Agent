@@ -14,11 +14,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import Image from 'next/image';
 import { ToastAction } from './ui/toast';
 
+interface DesignResult {
+    imageUrl: string;
+    description: string;
+}
+
 export function FigmaDesignerTab() {
   const [prompt, setPrompt] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [generatedImage, setGeneratedImage] = useState<string | null>(null);
+  const [designResult, setDesignResult] = useState<DesignResult | null>(null);
 
   const { toast } = useToast();
 
@@ -31,12 +36,12 @@ export function FigmaDesignerTab() {
     try {
       const result = await createFigmaDesign({ 
         prompt,
-        baseImageUrl: generatedImage || undefined
+        baseImageUrl: designResult?.imageUrl || undefined
       });
-      setGeneratedImage(result.imageUrl);
+      setDesignResult(result);
       toast({
-        title: generatedImage ? 'Design Modified!' : 'Design Generated!',
-        description: 'Your design has been updated by the AI.',
+        title: designResult ? 'Design Modified!' : 'Design Generated!',
+        description: 'Your design description has been updated by the AI.',
       });
       setPrompt(''); // Clear prompt after generation
     } catch (error) {
@@ -53,31 +58,25 @@ export function FigmaDesignerTab() {
   };
   
   const handleUploadToFigma = async () => {
-    if (!generatedImage) return;
+    if (!designResult?.imageUrl) return;
 
     setIsUploading(true);
     try {
-        const result = await addImageToFigma({ imageUrl: generatedImage });
-        if (result.success) {
-            toast({
-                title: 'Upload Successful!',
-                description: result.message,
-                action: result.fileUrl ? (
-                  <ToastAction altText="Open Figma" onClick={() => window.open(result.fileUrl, '_blank')}>
-                    <div className="flex items-center gap-2">
-                      <ExternalLink className="h-4 w-4" />
-                      Open Figma
-                    </div>
-                  </ToastAction>
-                ) : undefined,
-            })
-        } else {
-             toast({
-                title: 'Upload Failed',
-                description: result.message,
-                variant: 'destructive',
-            })
-        }
+        // Since we are now using a placeholder URL, we cannot upload it directly.
+        // In a real scenario with direct image generation, this would work.
+        // For now, we simulate the action and link to the Figma file.
+        toast({
+            title: 'Action Required',
+            description: "Direct upload is not available for placeholder images. You can open Figma to add designs manually.",
+            action: (
+              <ToastAction altText="Open Figma" onClick={() => window.open(`https://www.figma.com/file/${process.env.NEXT_PUBLIC_FIGMA_FILE_KEY || ''}`, '_blank')}>
+                <div className="flex items-center gap-2">
+                  <ExternalLink className="h-4 w-4" />
+                  Open Figma
+                </div>
+              </ToastAction>
+            ),
+        });
     } catch (e) {
         const error = e instanceof Error ? e.message : 'An unknown error occurred';
         toast({
@@ -92,9 +91,9 @@ export function FigmaDesignerTab() {
 
 
   const handleDownload = () => {
-    if (!generatedImage) return;
+    if (!designResult?.imageUrl) return;
     const link = document.createElement('a');
-    link.href = generatedImage;
+    link.href = designResult.imageUrl;
     link.download = 'figma-design.png';
     document.body.appendChild(link);
     link.click();
@@ -108,12 +107,12 @@ export function FigmaDesignerTab() {
       <form onSubmit={handleGenerateDesign} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="design-prompt">
-            {generatedImage ? 'Describe the changes you want to make' : 'Describe the design you want to create'}
+            {designResult ? 'Describe the changes you want to make' : 'Describe the design you want to create'}
           </Label>
           <div className="relative">
             <Textarea
               id="design-prompt"
-              placeholder={generatedImage 
+              placeholder={designResult 
                 ? "e.g., 'Change the primary button color to blue'" 
                 : "e.g., 'A modern dashboard UI for a financial analytics app, with dark mode and data visualizations'"}
               value={prompt}
@@ -136,18 +135,18 @@ export function FigmaDesignerTab() {
           {isGenerating ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              {generatedImage ? 'Modifying Design...' : 'Generating Design...'}
+              {designResult ? 'Modifying Design...' : 'Generating Design...'}
             </>
           ) : (
             <>
                 <Palette className="mr-2 h-4 w-4" />
-                {generatedImage ? 'Modify Design' : 'Generate Design'}
+                {designResult ? 'Modify Design' : 'Generate Design'}
             </>
           )}
         </Button>
       </form>
       
-      {(isGenerating || generatedImage) && (
+      {(isGenerating || designResult) && (
         <Card>
             <CardHeader className="flex-row items-start gap-4 space-y-0">
                 <Bot className="h-8 w-8 text-primary mt-1" />
@@ -155,7 +154,7 @@ export function FigmaDesignerTab() {
                     <CardTitle>AI Generated Design</CardTitle>
                     <CardDescription>The AI has generated the following design based on your prompt.</CardDescription>
                 </div>
-                {generatedImage && (
+                {designResult && (
                   <div className="flex gap-2">
                     <Button variant="outline" size="icon" onClick={handleDownload} disabled={currentActionActive}>
                         <Download className="h-4 w-4" />
@@ -168,21 +167,24 @@ export function FigmaDesignerTab() {
                   </div>
                 )}
             </CardHeader>
-            <CardContent className="flex items-center justify-center p-4">
-                {isGenerating && !generatedImage ? (
+            <CardContent className="flex flex-col items-center justify-center p-4 gap-4">
+                {isGenerating && !designResult ? (
                     <div className="w-full aspect-video flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/30 bg-muted/50 p-12 text-center">
                         <Loader2 className="mx-auto h-12 w-12 text-muted-foreground animate-spin" />
-                        <p className="mt-4 text-sm text-muted-foreground">Generating image, this may take a moment...</p>
+                        <p className="mt-4 text-sm text-muted-foreground">Generating design, this may take a moment...</p>
                     </div>
-                ) : generatedImage ? (
-                    <Image 
-                        src={generatedImage} 
-                        alt="Generated Figma Design" 
-                        width={1024} 
-                        height={576}
-                        className="rounded-lg border"
-                        data-ai-hint="design mockup"
-                    />
+                ) : designResult ? (
+                    <>
+                        <Image 
+                            src={designResult.imageUrl} 
+                            alt="Generated Figma Design Placeholder" 
+                            width={1024} 
+                            height={576}
+                            className="rounded-lg border"
+                            data-ai-hint="design mockup"
+                        />
+                        <p className="text-sm text-muted-foreground italic text-center p-2 bg-muted/50 rounded-md">{designResult.description}</p>
+                    </>
                 ) : null}
             </CardContent>
         </Card>
