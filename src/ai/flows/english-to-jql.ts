@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -25,11 +26,13 @@ const prompt = ai.definePrompt({
   name: 'englishToJqlPrompt',
   input: {schema: EnglishToJqlInputSchema},
   output: {schema: EnglishToJqlOutputSchema},
-  prompt: `You are an expert in Jira Query Language (JQL). Convert the following plain English search query into a JQL query.
+  prompt: `You are an expert in Jira Query Language (JQL). Convert the following plain English search query into a valid JQL query.
+
+Pay close attention to reserved JQL characters (like '/', '.', ';', etc.) within search terms. If a search term contains a reserved character, you MUST enclose the term in single or double quotes. For example, a search for "bug/feature" should be formatted as 'summary ~ "bug/feature"' or 'summary ~ "bug\\/feature"'.
 
 English Query: {{{englishQuery}}}
 
-JQL Query:`, // Make sure the output is a valid JQL query that can be executed directly in Jira
+JQL Query:`,
 });
 
 const englishToJqlFlow = ai.defineFlow(
