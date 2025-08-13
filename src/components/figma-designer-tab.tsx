@@ -19,6 +19,8 @@ interface DesignResult {
     description: string;
 }
 
+const FALLBACK_IMAGE_URL = 'https://placehold.co/1024x576/3F51B5/FFFFFF.png?text=AI+Design+Studio';
+
 export function FigmaDesignerTab() {
   const [prompt, setPrompt] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
@@ -52,6 +54,13 @@ export function FigmaDesignerTab() {
         description: `Could not generate the design. ${errorMessage}`,
         variant: 'destructive',
       });
+       // On failure, ensure we still have something to show
+      if (!designResult) {
+        setDesignResult({
+          imageUrl: FALLBACK_IMAGE_URL,
+          description: "There was an error generating the design. This is a default placeholder.",
+        });
+      }
     } finally {
       setIsGenerating(false);
     }
@@ -176,12 +185,13 @@ export function FigmaDesignerTab() {
                 ) : designResult ? (
                     <>
                         <Image 
-                            src={designResult.imageUrl} 
+                            src={designResult.imageUrl || FALLBACK_IMAGE_URL} 
                             alt="Generated Figma Design Placeholder" 
                             width={1024} 
                             height={576}
                             className="rounded-lg border"
                             data-ai-hint="design mockup"
+                            onError={(e) => (e.currentTarget.src = FALLBACK_IMAGE_URL)}
                         />
                         <p className="text-sm text-muted-foreground italic text-center p-2 bg-muted/50 rounded-md">{designResult.description}</p>
                     </>
