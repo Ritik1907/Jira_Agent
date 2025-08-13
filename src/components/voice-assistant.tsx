@@ -324,8 +324,8 @@ export function VoiceAssistant() {
 
   return (
     <>
-      <Button onClick={() => setIsOpen(true)} variant="outline">
-        <Mic className="mr-2" />
+      <Button onClick={() => setIsOpen(true)}>
+        <Bot className="mr-2" />
         Voice Assistant
       </Button>
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
