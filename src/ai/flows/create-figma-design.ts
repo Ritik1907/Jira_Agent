@@ -46,33 +46,22 @@ const createFigmaDesignFlow = ai.defineFlow(
     User prompt: "${prompt}"
     ${baseImageUrl ? `The user provided a base image to modify.` : ''}
     
-    Generate two things:
-    1. A detailed, vivid description of the resulting design. Describe the layout, color scheme, typography, and key UI elements.
-    2. A short, descriptive title for the placeholder image (e.g., "Dark Mode Dashboard").
-    
-    Return a JSON object with two keys: "designDescription" and "imageTitle".`;
+    Generate a detailed, vivid description of the resulting UI/UX design. Describe the layout, color scheme, typography, and key UI elements.`;
 
-    const { output } = await ai.generate({
+    const { text: designDescription } = await ai.generate({
         prompt: descriptionPrompt,
-        output: {
-          schema: z.object({
-            designDescription: z.string(),
-            imageTitle: z.string(),
-          })
-        }
     });
 
-    if (!output?.designDescription) {
+    if (!designDescription) {
       throw new Error('Design description generation failed.');
     }
 
-    // Use a placeholder service for the visual representation, now with text.
+    // Use a standard placeholder service for the visual representation.
     const placeholderUrl = `https://placehold.co/1024x576.png`;
-
 
     return {
       imageUrl: placeholderUrl,
-      description: output.designDescription,
+      description: designDescription,
     };
   }
 );
