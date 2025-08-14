@@ -13,7 +13,6 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { googleAI } from '@genkit-ai/googleai';
 
 // Schemas
 const ProcessStandupUpdateInputSchema = z.object({
@@ -28,6 +27,31 @@ const ProcessStandupUpdateOutputSchema = z.object({
 });
 export type ProcessStandupUpdateOutput = z.infer<typeof ProcessStandupUpdateOutputSchema>;
 
+// Define a structured prompt for reliable JSON output
+const summaryPrompt = ai.definePrompt({
+    name: 'summarizeStandupUpdate',
+    input: {
+        schema: z.object({
+            participantName: z.string(),
+            updateText: z.string(),
+        }),
+    },
+    output: {
+        schema: ProcessStandupUpdateOutputSchema,
+    },
+    prompt: `You are a team lead running a standup meeting. Analyze the following update from a team member and perform two tasks:
+    1.  Generate a concise, one-line summary of their status.
+    2.  Extract any Jira ticket keys (e.g., PROJ-123) mentioned in the update.
+
+    **Participant:** {{participantName}}
+    
+    **Their Verbal Update:**
+    "{{{updateText}}}"
+    
+    Your response must be a JSON object with a "summary" (string) and "mentionedKeys" (array of strings).`,
+    config: { temperature: 0.3 }
+});
+
 
 const processStandupUpdateFlow = ai.defineFlow(
   {
@@ -39,34 +63,9 @@ const processStandupUpdateFlow = ai.defineFlow(
     let structuredResult: { summary: string; mentionedKeys: string[] };
 
     try {
-        // Step 1: Extract Jira ticket keys and generate a summary in one go.
-        const summaryPrompt = `You are a team lead running a standup meeting. Analyze the following update from a team member and perform two tasks:
-        1.  Generate a concise, one-line summary of their status.
-        2.  Extract any Jira ticket keys (e.g., PROJ-123) mentioned.
-
-        **Participant:** {{participantName}}
+        // Step 1: Extract Jira ticket keys and generate a summary.
+        const { output } = await summaryPrompt(input);
         
-        **Their Verbal Update:**
-        "{{{updateText}}}"
-        
-        Your response must be a JSON object with a "summary" (string) and "mentionedKeys" (array of strings).`;
-
-        const { output } = await ai.generate({
-          prompt: summaryPrompt,
-          model: googleAI.model("gemini-1.5-flash"),
-          context: {
-            participantName: input.participantName,
-            updateText: input.updateText,
-          },
-          output: {
-              schema: z.object({
-                  summary: z.string(),
-                  mentionedKeys: z.array(z.string()),
-              })
-          },
-          config: { temperature: 0.3 },
-        });
-
         if (!output) {
             throw new Error("AI model returned no output.");
         }
