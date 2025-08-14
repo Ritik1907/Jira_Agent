@@ -103,8 +103,8 @@ export default function Home() {
               </div>
               <div className="flex items-center gap-2">
                 <Button asChild>
-                  <Link href="/talk">
-                    Talk
+                  <Link href="/standup">
+                    Daily Standup
                   </Link>
                 </Button>
                 <VoiceAssistant />
