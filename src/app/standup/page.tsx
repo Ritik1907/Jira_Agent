@@ -140,25 +140,28 @@ export default function StandupPage() {
 
   const handleProcessUpdate = useCallback(async (text: string) => {
     if (!text.trim() || !currentParticipant) {
-      setScrumState('listening');
+      // If there's no text, just move to the next person without processing.
+      handleNextPerson(true);
       return;
     }
-    setScrumState('processing');
-    try {
-      await processStandupUpdate({
-        participantName: currentParticipant,
-        updateText: text,
-      });
-      toast({
-        title: `Update processed for ${currentParticipant}!`,
-        description: 'AI has generated their summary.',
-      });
-    } catch (e) {
-      const error = e instanceof Error ? e.message : 'An unknown error occurred.';
-      toast({ title: 'Processing Failed', description: error, variant: 'destructive' });
-    } finally {
-      handleNextPerson(false);
-    }
+    
+    // Don't set state to processing, just fire and forget the update.
+    // The UI will move to the next person immediately.
+    // The `onSnapshot` listener will pick up the new update for the UI.
+    processStandupUpdate({
+      participantName: currentParticipant,
+      updateText: text,
+    }).then(result => {
+        // Log success or failure silently or with a subtle toast
+        console.log(`Update processed for ${currentParticipant}`, result);
+    }).catch(e => {
+        const error = e instanceof Error ? e.message : 'An unknown error occurred.';
+        toast({ title: 'Background Processing Failed', description: error, variant: 'destructive' });
+    });
+
+    // Move to the next person right away.
+    handleNextPerson(false);
+
   }, [currentParticipant, toast, handleNextPerson]);
   
   // Initialize and manage Speech Recognition
@@ -186,6 +189,7 @@ export default function StandupPage() {
         };
         
         recognition.onend = () => {
+            // Since we now process in the background, this can trigger the processing.
              if (scrumState === 'listening' && finalTranscriptRef.current.trim()) {
                 handleProcessUpdate(finalTranscriptRef.current);
              }
@@ -416,3 +420,5 @@ export default function StandupPage() {
     </div>
   );
 }
+
+    
