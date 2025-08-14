@@ -20,16 +20,15 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 's3-us-west-2.amazonaws.com',
         pathname: '/figma-alpha-api/**',
+      },
+      {
+        protocol: 'https',
+        hostname: 'avatar-management--avatars.us-west-2.prod.public.atl-paas.net',
+        port: '',
+        pathname: '/**',
       }
     ],
   },
-  experimental: {
-    // This is required to allow the Next.js dev server to accept requests from the
-    // Firebase Studio environment.
-    allowedDevOrigins: [
-        "https://*.cloudworkstations.dev",
-    ]
-  }
 };
 
 export default nextConfig;
