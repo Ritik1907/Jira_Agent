@@ -5,11 +5,17 @@ export interface Query {
   jql: string;
 }
 
+export interface JiraAssignee {
+    accountId: string;
+    displayName: string;
+    avatarUrls: Record<string, string>;
+}
+
 export interface JiraIssue {
   key: string;
   summary: string;
   status: string;
-  assignee: { displayName: string; } | null;
+  assignee: JiraAssignee | null;
   priority: string | null;
 }
 
@@ -28,4 +34,3 @@ export interface StandupUpdate {
   mentionedKeys?: string[];
   timestamp: any;
 }
-
