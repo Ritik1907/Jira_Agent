@@ -39,16 +39,15 @@ const summaryPrompt = ai.definePrompt({
     output: {
         schema: ProcessStandupUpdateOutputSchema,
     },
-    prompt: `You are a team lead running a standup meeting. Analyze the following update from a team member and perform two tasks:
-    1.  Generate a concise, one-line summary of their status.
-    2.  Extract any Jira ticket keys (e.g., PROJ-123) mentioned in the update.
+    prompt: `You are a Jira standup summarizer.
+Your task is to perform two actions based on the user's update:
+1. Create a short, one-line summary of the person's update.
+2. Extract any Jira ticket numbers (e.g., SCRUM-101, PROJ-123) mentioned.
 
-    **Participant:** {{participantName}}
-    
-    **Their Verbal Update:**
-    "{{{updateText}}}"
-    
-    Your response must be a JSON object with a "summary" (string) and "mentionedKeys" (array of strings).`,
+Name: {{participantName}}
+Update: "{{{updateText}}}"
+
+Your response must be a JSON object with a "summary" (string) and "mentionedKeys" (array of strings).`,
     config: { temperature: 0.3 }
 });
 
