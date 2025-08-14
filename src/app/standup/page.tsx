@@ -95,11 +95,17 @@ export default function StandupPage() {
   }, []);
 
   const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
-    if (audioRef.current) {
+    if (audioRef.current && audioDataUri && audioDataUri.startsWith('data:audio')) {
       setScrumState('speaking');
       audioRef.current.src = audioDataUri;
-      audioRef.current.play().catch(e => console.error("Audio play failed:", e));
+      audioRef.current.play().catch(e => {
+        console.error("Audio play failed:", e);
+        onEndCallback(); // Call callback on error to not block the flow
+      });
       audioRef.current.onended = onEndCallback;
+    } else {
+        // If there is no valid audio, just run the callback to continue the flow.
+        onEndCallback();
     }
   }, []);
 
@@ -420,5 +426,3 @@ export default function StandupPage() {
     </div>
   );
 }
-
-    
