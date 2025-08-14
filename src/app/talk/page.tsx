@@ -125,12 +125,15 @@ export default function TalkPage() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle className="text-2xl">Jira Assignees</CardTitle>
-              <Link href="/" passHref>
-                <Button variant="ghost">
-                  <ArrowLeft className="mr-2 h-4 w-4" />
-                  Back to Home
-                </Button>
-              </Link>
+              <div className="flex items-center gap-2">
+                <Button>Start Scrum</Button>
+                <Link href="/" passHref>
+                    <Button variant="ghost">
+                    <ArrowLeft className="mr-2 h-4 w-4" />
+                    Back to Home
+                    </Button>
+                </Link>
+              </div>
             </div>
           </CardHeader>
           <CardContent>
