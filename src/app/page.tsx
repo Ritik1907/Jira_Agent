@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Bot, Ticket, FileCode2, Loader2, ExternalLink, Users } from 'lucide-react';
+import { Bot, Ticket, FileCode2, Loader2, ExternalLink, Users, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -23,6 +23,7 @@ import { ToastAction } from '@/components/ui/toast';
 import { FigmaDesignerTab } from '@/components/figma-designer-tab';
 import { VoiceAssistant } from '@/components/voice-assistant';
 import { StandupAssistantTab } from '@/components/standup-assistant-tab';
+import Link from 'next/link';
 
 export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
@@ -103,6 +104,12 @@ export default function Home() {
               </div>
               <div className="flex items-center gap-2">
                 <VoiceAssistant />
+                <Link href="/talk">
+                  <Button variant="outline">
+                    <MessageSquare className="mr-2" />
+                    Talk
+                  </Button>
+                </Link>
                 <Button onClick={handleCheckFigmaAndCreateTicket} variant="outline" disabled={isCheckingFigma}>
                   {isCheckingFigma ? (
                     <Loader2 className="mr-2 animate-spin" />
