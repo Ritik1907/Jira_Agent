@@ -107,7 +107,7 @@ export function StandupAssistantTab({ jiraUrl, jiraEmail, jiraApiToken }: Standu
     playAudio(audio, () => {
         setRecordingState('listening');
     });
-  }, [currentUserIndex, participants, toast, playAudio, currentParticipant]);
+  }, [currentUserIndex, participants, playAudio, currentParticipant]);
 
   const handleProcessUpdate = useCallback(async (text: string) => {
     if (!text.trim() || !currentParticipant) {

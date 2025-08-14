@@ -104,12 +104,6 @@ export default function Home() {
               </div>
               <div className="flex items-center gap-2">
                 <VoiceAssistant />
-                <Link href="/talk">
-                  <Button variant="outline">
-                    <MessageSquare className="mr-2" />
-                    Talk
-                  </Button>
-                </Link>
                 <Button onClick={handleCheckFigmaAndCreateTicket} variant="outline" disabled={isCheckingFigma}>
                   {isCheckingFigma ? (
                     <Loader2 className="mr-2 animate-spin" />
