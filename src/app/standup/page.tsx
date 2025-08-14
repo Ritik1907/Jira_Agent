@@ -108,7 +108,9 @@ export default function StandupPage() {
         clearInterval(timerRef.current);
         timerRef.current = null;
     }
-    recognitionRef.current?.stop();
+    if (recognitionRef.current) {
+        recognitionRef.current.stop();
+    }
   }, []);
 
   const handleNextPerson = useCallback(async (isSkip = false) => {
@@ -146,13 +148,10 @@ export default function StandupPage() {
       await processStandupUpdate({
         participantName: currentParticipant,
         updateText: text,
-        jiraUrl,
-        jiraEmail,
-        jiraApiToken,
       });
       toast({
         title: `Update processed for ${currentParticipant}!`,
-        description: 'AI has generated their summary and commented on mentioned tickets.',
+        description: 'AI has generated their summary.',
       });
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred.';
@@ -160,7 +159,7 @@ export default function StandupPage() {
     } finally {
       handleNextPerson(false);
     }
-  }, [currentParticipant, jiraUrl, jiraEmail, jiraApiToken, toast, handleNextPerson]);
+  }, [currentParticipant, toast, handleNextPerson]);
   
   // Initialize and manage Speech Recognition
   useEffect(() => {
@@ -201,7 +200,12 @@ export default function StandupPage() {
     }
     return () => {
       stopListening();
-      recognitionRef.current?.abort()
+      if (recognitionRef.current) {
+        recognitionRef.current.onresult = null;
+        recognitionRef.current.onend = null;
+        recognitionRef.current.onerror = null;
+        recognitionRef.current.abort();
+      }
     };
   }, [scrumState, handleProcessUpdate, toast, stopListening]);
 
@@ -332,7 +336,7 @@ export default function StandupPage() {
                                         </div>
                                         <p className="text-sm text-foreground/90">{update.summary}</p>
                                         {update.blockers && <p className="text-sm text-destructive font-semibold">Blocker: {update.blockers}</p>}
-                                        {update.mentionedKeys?.length && (
+                                        {update.mentionedKeys?.length > 0 && (
                                             <div className="flex flex-wrap gap-2 pt-1">
                                                 {update.mentionedKeys.map(key => <Badge key={key} variant="secondary">{key}</Badge>)}
                                             </div>

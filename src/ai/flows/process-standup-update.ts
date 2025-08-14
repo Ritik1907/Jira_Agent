@@ -13,62 +13,21 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { addCommentToJiraIssue } from './add-comment-to-jira-issue';
 import { googleAI } from '@genkit-ai/googleai';
 
 // Schemas
 const ProcessStandupUpdateInputSchema = z.object({
   participantName: z.string().describe('The name of the person giving the update.'),
   updateText: z.string().describe("The user's spoken standup update."),
-  jiraUrl: z.string(),
-  jiraEmail: z.string(),
-  jiraApiToken: z.string(),
 });
 export type ProcessStandupUpdateInput = z.infer<typeof ProcessStandupUpdateInputSchema>;
 
 const ProcessStandupUpdateOutputSchema = z.object({
   summary: z.string().describe('The generated one-line summary of the standup update.'),
-  blockers: z.string().optional().describe('Any blockers the user mentioned.'),
   mentionedKeys: z.array(z.string()).describe('A list of Jira ticket keys mentioned in the update.'),
 });
 export type ProcessStandupUpdateOutput = z.infer<typeof ProcessStandupUpdateOutputSchema>;
 
-// Tool to extract Jira ticket keys from text
-const extractJiraKeysTool = ai.defineTool(
-  {
-    name: 'extractJiraKeys',
-    description: 'Extracts all Jira ticket keys (e.g., PROJ-123) from a given text.',
-    inputSchema: z.object({
-      text: z.string(),
-    }),
-    outputSchema: z.object({
-      keys: z.array(z.string()),
-    }),
-  },
-  async ({ text }) => {
-    const regex = /([A-Z]+-[0-9]+)/gi;
-    const matches = text.match(regex) || [];
-    return { keys: Array.from(new Set(matches.map(key => key.toUpperCase()))) };
-  }
-);
-
-const addCommentTool = ai.defineTool({
-    name: 'addCommentToJira',
-    description: 'Adds a comment to a specific Jira issue.',
-    inputSchema: z.object({
-        issueKey: z.string(),
-        commentBody: z.string(),
-        jiraUrl: z.string(),
-        jiraEmail: z.string(),
-        jiraApiToken: z.string(),
-    }),
-    outputSchema: z.object({
-        success: z.boolean(),
-    }),
-}, async (input) => {
-    const result = await addCommentToJiraIssue(input);
-    return { success: result.success };
-});
 
 const processStandupUpdateFlow = ai.defineFlow(
   {
@@ -77,78 +36,53 @@ const processStandupUpdateFlow = ai.defineFlow(
     outputSchema: ProcessStandupUpdateOutputSchema,
   },
   async (input) => {
-    // Step 1: Extract Jira ticket keys from the update text
-    const { keys } = await extractJiraKeysTool({ text: input.updateText });
+    // Step 1: Extract Jira ticket keys and generate a summary in one go.
+    const summaryPrompt = `You are a team lead running a standup meeting. Analyze the following update from a team member and perform two tasks:
+    1.  Generate a concise, one-line summary of their status.
+    2.  Extract any Jira ticket keys (e.g., PROJ-123) mentioned.
 
-    let ticketContext = "No Jira tickets were mentioned.";
-    if (keys.length > 0) {
-      ticketContext = `The user mentioned the following Jira tickets: ${keys.join(', ')}.`;
-    }
-    
-    // Step 2: Generate summary and identify blockers
-    const summaryPrompt = `You are a team lead running a standup meeting. A team member, {{participantName}}, has provided an update.
-    Based on their update, generate a concise, one-line summary of their status and identify any blockers they mentioned.
-    
     **Participant:** {{participantName}}
     
     **Their Verbal Update:**
     "{{{updateText}}}"
     
-    **Jira Ticket Context:**
-    {{{ticketContext}}}
-    
-    Your response should be structured as a JSON object with a "summary" and an optional "blockers" field.`;
+    Your response must be a JSON object with a "summary" (string) and "mentionedKeys" (array of strings).`;
 
-    const { output: structuredSummary } = await ai.generate({
+    const { output: structuredResult } = await ai.generate({
       prompt: summaryPrompt,
       model: googleAI.model("gemini-1.5-flash"),
       context: {
         participantName: input.participantName,
         updateText: input.updateText,
-        ticketContext: ticketContext,
       },
       output: {
           schema: z.object({
               summary: z.string(),
-              blockers: z.string().optional(),
+              mentionedKeys: z.array(z.string()),
           })
       },
       config: { temperature: 0.3 },
     });
 
-    if (!structuredSummary) {
+    if (!structuredResult) {
         throw new Error("Failed to generate a summary for the standup update.");
     }
     
-    // Step 3: Add the update as a comment to each mentioned Jira ticket
-    if (keys.length > 0) {
-        const commentBody = `Standup update from ${input.participantName}:\n\n${input.updateText}`;
-        for (const key of keys) {
-            await addCommentTool({ 
-                issueKey: key, 
-                commentBody,
-                jiraUrl: input.jiraUrl,
-                jiraEmail: input.jiraEmail,
-                jiraApiToken: input.jiraApiToken,
-            });
-        }
-    }
-    
-    // Step 4: Store the result in Firestore
+    // Step 2: Store the result in Firestore
     try {
         await addDoc(collection(db, 'standups'), {
             participantName: input.participantName,
-            summary: structuredSummary.summary,
-            blockers: structuredSummary.blockers || null,
-            mentionedKeys: keys,
+            summary: structuredResult.summary,
+            mentionedKeys: structuredResult.mentionedKeys,
             timestamp: serverTimestamp(),
         });
     } catch (e) {
         console.error("Firestore error: Failed to save standup update.", e);
+        // We can still return the summary to the client even if Firestore fails
     }
 
-    // Step 5: Return the summary, blockers, and ticket details to the client
-    return { ...structuredSummary, mentionedKeys: keys };
+    // Step 3: Return the summary and ticket details to the client
+    return structuredResult;
   }
 );
 
