@@ -36,36 +36,49 @@ const processStandupUpdateFlow = ai.defineFlow(
     outputSchema: ProcessStandupUpdateOutputSchema,
   },
   async (input) => {
-    // Step 1: Extract Jira ticket keys and generate a summary in one go.
-    const summaryPrompt = `You are a team lead running a standup meeting. Analyze the following update from a team member and perform two tasks:
-    1.  Generate a concise, one-line summary of their status.
-    2.  Extract any Jira ticket keys (e.g., PROJ-123) mentioned.
+    let structuredResult: { summary: string; mentionedKeys: string[] };
 
-    **Participant:** {{participantName}}
-    
-    **Their Verbal Update:**
-    "{{{updateText}}}"
-    
-    Your response must be a JSON object with a "summary" (string) and "mentionedKeys" (array of strings).`;
+    try {
+        // Step 1: Extract Jira ticket keys and generate a summary in one go.
+        const summaryPrompt = `You are a team lead running a standup meeting. Analyze the following update from a team member and perform two tasks:
+        1.  Generate a concise, one-line summary of their status.
+        2.  Extract any Jira ticket keys (e.g., PROJ-123) mentioned.
 
-    const { output: structuredResult } = await ai.generate({
-      prompt: summaryPrompt,
-      model: googleAI.model("gemini-1.5-flash"),
-      context: {
-        participantName: input.participantName,
-        updateText: input.updateText,
-      },
-      output: {
-          schema: z.object({
-              summary: z.string(),
-              mentionedKeys: z.array(z.string()),
-          })
-      },
-      config: { temperature: 0.3 },
-    });
+        **Participant:** {{participantName}}
+        
+        **Their Verbal Update:**
+        "{{{updateText}}}"
+        
+        Your response must be a JSON object with a "summary" (string) and "mentionedKeys" (array of strings).`;
 
-    if (!structuredResult) {
-        throw new Error("Failed to generate a summary for the standup update.");
+        const { output } = await ai.generate({
+          prompt: summaryPrompt,
+          model: googleAI.model("gemini-1.5-flash"),
+          context: {
+            participantName: input.participantName,
+            updateText: input.updateText,
+          },
+          output: {
+              schema: z.object({
+                  summary: z.string(),
+                  mentionedKeys: z.array(z.string()),
+              })
+          },
+          config: { temperature: 0.3 },
+        });
+
+        if (!output) {
+            throw new Error("AI model returned no output.");
+        }
+        structuredResult = output;
+
+    } catch (e) {
+        console.warn("AI processing for standup update failed. Using raw transcript as fallback.", e);
+        // Fallback if AI summarization fails
+        structuredResult = {
+            summary: `(AI summary failed) Raw update: ${input.updateText}`,
+            mentionedKeys: [], // Can't reliably extract keys without AI
+        };
     }
     
     // Step 2: Store the result in Firestore
