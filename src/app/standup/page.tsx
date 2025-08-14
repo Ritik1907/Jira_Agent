@@ -19,8 +19,10 @@ import { format } from 'date-fns';
 import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User } from 'lucide-react';
 import Link from 'next/link';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { CountdownCircle } from '@/components/countdown-circle';
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
+const COUNTDOWN_SECONDS = 30;
 
 export default function StandupPage() {
   const [jiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
@@ -36,10 +38,12 @@ export default function StandupPage() {
   const [participants, setParticipants] = useState<string[]>([]);
   const [currentUserIndex, setCurrentUserIndex] = useState(0);
   const [todaysUpdates, setTodaysUpdates] = useState<StandupUpdate[]>([]);
+  const [timeLeft, setTimeLeft] = useState(COUNTDOWN_SECONDS);
   
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const finalTranscriptRef = useRef('');
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
 
   const currentParticipant = participants[currentUserIndex];
@@ -99,8 +103,16 @@ export default function StandupPage() {
     }
   }, []);
 
-  const handleNextPerson = useCallback(async (isSkip = false) => {
+  const stopListening = useCallback(() => {
+    if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+    }
     recognitionRef.current?.stop();
+  }, []);
+
+  const handleNextPerson = useCallback(async (isSkip = false) => {
+    stopListening();
     const nextIndex = currentUserIndex + 1;
 
     if (nextIndex >= participants.length) {
@@ -122,7 +134,7 @@ export default function StandupPage() {
 
     const { audio } = await textToSpeech(textToSay);
     playAudio(audio, () => setScrumState('listening'));
-  }, [currentUserIndex, participants, playAudio, currentParticipant]);
+  }, [currentUserIndex, participants, playAudio, currentParticipant, stopListening]);
 
   const handleProcessUpdate = useCallback(async (text: string) => {
     if (!text.trim() || !currentParticipant) {
@@ -156,27 +168,29 @@ export default function StandupPage() {
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         recognitionRef.current = new SpeechRecognition();
         const recognition = recognitionRef.current;
-        recognition.continuous = false;
+        recognition.continuous = true; // Listen continuously
         recognition.lang = 'en-US';
         recognition.interimResults = true;
 
         recognition.onresult = (event: SpeechRecognitionEvent) => {
             let interim = '';
+            let final = '';
             for (let i = event.resultIndex; i < event.results.length; ++i) {
                 if (event.results[i].isFinal) {
-                    finalTranscriptRef.current += event.results[i][0].transcript;
+                    final += event.results[i][0].transcript;
                 } else {
                     interim += event.results[i][0].transcript;
                 }
             }
+            if(final) finalTranscriptRef.current += (final + ' ');
             setTranscript(finalTranscriptRef.current + interim);
         };
         
         recognition.onend = () => {
              if (scrumState === 'listening' && finalTranscriptRef.current.trim()) {
                 handleProcessUpdate(finalTranscriptRef.current);
-                finalTranscriptRef.current = '';
              }
+             finalTranscriptRef.current = '';
         };
 
         recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
@@ -185,15 +199,33 @@ export default function StandupPage() {
             }
         };
     }
-    return () => recognitionRef.current?.abort();
-  }, [scrumState, handleProcessUpdate, toast]);
+    return () => {
+      stopListening();
+      recognitionRef.current?.abort()
+    };
+  }, [scrumState, handleProcessUpdate, toast, stopListening]);
 
-  // Start listening when state changes to 'listening'
+  // Start listening and timer when state changes to 'listening'
   useEffect(() => {
-      if(scrumState === 'listening' && recognitionRef.current) {
-          recognitionRef.current.start();
+      if(scrumState === 'listening') {
+          if (recognitionRef.current) {
+            recognitionRef.current.start();
+          }
+          setTimeLeft(COUNTDOWN_SECONDS);
+          timerRef.current = setInterval(() => {
+              setTimeLeft(prev => {
+                  if (prev <= 1) {
+                      stopListening();
+                      return 0;
+                  }
+                  return prev - 1;
+              });
+          }, 1000);
       }
-  }, [scrumState]);
+      return () => {
+        if(timerRef.current) clearInterval(timerRef.current);
+      }
+  }, [scrumState, stopListening]);
 
   const startStandup = async () => {
     setScrumState('starting');
@@ -221,7 +253,7 @@ export default function StandupPage() {
   }
 
   const endStandup = () => {
-    recognitionRef.current?.stop();
+    stopListening();
     setScrumState('idle');
     setParticipants([]);
     setCurrentUserIndex(0);
@@ -246,9 +278,14 @@ export default function StandupPage() {
       return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 md:p-6">
             <Card>
-                <CardHeader>
+                <CardHeader className="relative">
                     <CardTitle>Daily Scrum Agent</CardTitle>
                     <CardDescription>{getStatusText()}</CardDescription>
+                     {scrumState === 'listening' && (
+                        <div className="absolute top-4 right-4">
+                            <CountdownCircle timeLeft={timeLeft} totalTime={COUNTDOWN_SECONDS} />
+                        </div>
+                    )}
                 </CardHeader>
                 <CardContent className="flex flex-col items-center justify-center space-y-4 p-4 rounded-lg bg-muted/50 h-[300px]">
                    
