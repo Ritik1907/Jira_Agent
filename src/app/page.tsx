@@ -22,7 +22,6 @@ import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { FigmaDesignerTab } from '@/components/figma-designer-tab';
 import { VoiceAssistant } from '@/components/voice-assistant';
-import { StandupAssistantTab } from '@/components/standup-assistant-tab';
 import Link from 'next/link';
 
 export default function Home() {
@@ -103,6 +102,11 @@ export default function Home() {
                 <h1 className="text-xl font-bold tracking-tight transition-all duration-300 hover:text-primary hover:scale-105 cursor-pointer">JQL Agent</h1>
               </div>
               <div className="flex items-center gap-2">
+                <Button asChild>
+                  <Link href="/talk">
+                    Talk
+                  </Link>
+                </Button>
                 <VoiceAssistant />
                 <Button onClick={handleCheckFigmaAndCreateTicket} variant="outline" disabled={isCheckingFigma}>
                   {isCheckingFigma ? (
@@ -130,12 +134,11 @@ export default function Home() {
                   </CardHeader>
                   <CardContent>
                     <Tabs defaultValue="converter" className="w-full">
-                      <TabsList className="grid w-full grid-cols-7">
+                      <TabsList className="grid w-full grid-cols-6">
                         <TabsTrigger value="converter">Converter</TabsTrigger>
                         <TabsTrigger value="explainer">Explainer</TabsTrigger>
                         <TabsTrigger value="bulk-actions">Bulk Actions</TabsTrigger>
                         <TabsTrigger value="designer">Designer</TabsTrigger>
-                        <TabsTrigger value="standup">Standup</TabsTrigger>
                         <TabsTrigger value="favorites">Favorites</TabsTrigger>
                         <TabsTrigger value="history">History</TabsTrigger>
                       </TabsList>
@@ -161,13 +164,6 @@ export default function Home() {
                       </TabsContent>
                       <TabsContent value="designer">
                         <FigmaDesignerTab />
-                      </TabsContent>
-                      <TabsContent value="standup">
-                        <StandupAssistantTab 
-                           jiraUrl={jiraUrl}
-                           jiraEmail={jiraEmail}
-                           jiraApiToken={jiraApiToken}
-                        />
                       </TabsContent>
                       <TabsContent value="favorites">
                         <FavoritesTab
