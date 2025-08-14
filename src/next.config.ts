@@ -16,6 +16,12 @@ const nextConfig: NextConfig = {
         port: '',
         pathname: '/**',
       },
+      {
+        protocol: 'https',
+        hostname: 'avatar-management--avatars.us-west-2.prod.public.atl-paas.net',
+        port: '',
+        pathname: '/**',
+      }
     ],
   },
 };
