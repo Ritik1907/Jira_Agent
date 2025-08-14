@@ -90,32 +90,52 @@ const standupConductorFlow = ai.defineFlow(
 
     // Step 2: Generate a welcome message with the first user's name
     const firstUser = participants[0];
-    const prompt = `You are a friendly and efficient standup meeting facilitator.
-      Generate a brief, welcoming opening line to start the daily standup.
-      The first person to give an update is {{firstUser}}.
-      
-      Example: "Good morning, team! Time for our daily standup. Let's kick things off with {{firstUser}}. What's your update?"`;
+    let welcomeText = `Hello team, let's start the standup. Kicking off with ${firstUser}. What's your update?`;
 
-    const { text: welcomeText } = await ai.generate({
-      prompt: prompt,
-      model: googleAI.model("gemini-1.5-flash"),
-      context: {
-        firstUser,
-      },
-      config: { temperature: 0.7 },
-    });
-    
-    if (!welcomeText) {
-        throw new Error("Failed to generate a welcome message.");
+    try {
+        const prompt = `You are a friendly and efficient standup meeting facilitator.
+        Generate a brief, welcoming opening line to start the daily standup.
+        The first person to give an update is {{firstUser}}.
+        
+        Example: "Good morning, team! Time for our daily standup. Let's kick things off with {{firstUser}}. What's your update?"`;
+
+        const { text: generatedText } = await ai.generate({
+            prompt: prompt,
+            model: googleAI.model("gemini-1.5-flash"),
+            context: {
+                firstUser,
+            },
+            config: { temperature: 0.7 },
+        });
+
+        if (generatedText) {
+            welcomeText = generatedText;
+        }
+
+    } catch (e) {
+        console.warn("AI welcome message generation failed. Using fallback.", e);
+        // We already have a fallback `welcomeText` defined, so we just log the error and continue.
     }
+    
 
     // Step 3: Convert the welcome message to speech
-    const { audio: welcomeAudio } = await textToSpeech(welcomeText);
+    let welcomeAudio = '';
+    try {
+        const ttsResult = await textToSpeech(welcomeText);
+        if (ttsResult.audio && !ttsResult.error) {
+            welcomeAudio = ttsResult.audio;
+        } else {
+             console.warn("Text-to-speech conversion failed.", ttsResult.error);
+        }
+    } catch(e) {
+        console.warn("Text-to-speech flow failed. Proceeding without audio.", e);
+    }
+    
 
     // Step 4: Return the participants and the welcome audio
     return {
       participants: participants,
-      welcomeAudio,
+      welcomeAudio: welcomeAudio,
     };
   }
 );
