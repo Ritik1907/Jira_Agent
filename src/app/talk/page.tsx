@@ -17,7 +17,6 @@ import type { JiraAssignee, StandupUpdate } from '@/lib/types';
 import { collection, onSnapshot, orderBy, query, Timestamp, where } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User } from 'lucide-react';
-import Image from 'next/image';
 import Link from 'next/link';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 
@@ -328,14 +327,9 @@ export default function TalkPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-6">
                   {assignees.map((assignee) => (
                     <div key={assignee.accountId} className="flex flex-col items-center text-center gap-2">
-                      <Image
-                        src={assignee.avatarUrls['48x48']}
-                        alt={assignee.displayName}
-                        width={80}
-                        height={80}
-                        className="rounded-full border-2 border-primary/50"
-                        data-ai-hint="person avatar"
-                      />
+                      <div className="flex h-20 w-20 items-center justify-center rounded-full bg-muted border-2 border-primary/50 text-4xl" data-ai-hint="person emoji">
+                        <span>👤</span>
+                      </div>
                       <p className="text-sm font-medium">{assignee.displayName}</p>
                     </div>
                   ))}
