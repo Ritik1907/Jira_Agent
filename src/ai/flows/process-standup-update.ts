@@ -22,34 +22,10 @@ const ProcessStandupUpdateInputSchema = z.object({
 export type ProcessStandupUpdateInput = z.infer<typeof ProcessStandupUpdateInputSchema>;
 
 const ProcessStandupUpdateOutputSchema = z.object({
-  summary: z.string().describe('The generated one-line summary of the standup update.'),
-  mentionedKeys: z.array(z.string()).describe('A list of Jira ticket keys mentioned in the update.'),
+  success: z.boolean().describe('Whether the update was saved successfully.'),
+  transcription: z.string().describe('The saved transcription of the standup update.'),
 });
 export type ProcessStandupUpdateOutput = z.infer<typeof ProcessStandupUpdateOutputSchema>;
-
-// Define a structured prompt for reliable JSON output
-const summaryPrompt = ai.definePrompt({
-    name: 'summarizeStandupUpdate',
-    input: {
-        schema: z.object({
-            participantName: z.string(),
-            updateText: z.string(),
-        }),
-    },
-    output: {
-        schema: ProcessStandupUpdateOutputSchema,
-    },
-    prompt: `You are a Jira standup summarizer.
-Your task is to perform two actions based on the user's update:
-1. Create a short, one-line summary of the person's update.
-2. Extract any Jira ticket numbers (e.g., SCRUM-101, PROJ-123) mentioned.
-
-Name: {{participantName}}
-Update: "{{{updateText}}}"
-
-Your response must be a JSON object with a "summary" (string) and "mentionedKeys" (array of strings).`,
-    config: { temperature: 0.3 }
-});
 
 
 const processStandupUpdateFlow = ai.defineFlow(
@@ -59,35 +35,12 @@ const processStandupUpdateFlow = ai.defineFlow(
     outputSchema: ProcessStandupUpdateOutputSchema,
   },
   async (input) => {
-    let structuredResult: { summary: string; mentionedKeys: string[] };
-    let transcription = input.updateText;
-
-    try {
-        // Step 1: Extract Jira ticket keys and generate a summary.
-        const { output } = await summaryPrompt(input);
-        
-        if (!output) {
-            throw new Error("AI model returned no output.");
-        }
-        structuredResult = output;
-
-    } catch (e) {
-        const error = e instanceof Error ? e.message : 'An unknown error occurred.';
-        console.warn(`AI processing for standup update failed. Using raw transcript as fallback. Error: ${error}`);
-        // Fallback if AI summarization fails
-        structuredResult = {
-            summary: `(AI summary failed: ${error})`,
-            mentionedKeys: [], // Can't reliably extract keys without AI
-        };
-    }
     
-    // Step 2: Store the result in Firestore
+    // Step 1: Store the result in Firestore
     try {
         await addDoc(collection(db, 'standups'), {
             participantName: input.participantName,
-            summary: structuredResult.summary,
-            transcription: transcription, // Always save the full transcript
-            mentionedKeys: structuredResult.mentionedKeys,
+            transcription: input.updateText,
             timestamp: serverTimestamp(),
         });
     } catch (e) {
@@ -95,8 +48,11 @@ const processStandupUpdateFlow = ai.defineFlow(
         // We can still return the summary to the client even if Firestore fails
     }
 
-    // Step 3: Return the summary and ticket details to the client
-    return structuredResult;
+    // Step 2: Return the transcription to the client
+    return {
+        success: true,
+        transcription: input.updateText,
+    };
   }
 );
 

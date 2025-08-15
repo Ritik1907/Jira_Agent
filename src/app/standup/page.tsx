@@ -13,7 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { db } from '@/lib/firebase';
 import type { JiraAssignee, StandupUpdate } from '@/lib/types';
-import { collection, onSnapshot, orderBy, query, Timestamp, where } from 'firebase/firestore';
+import { collection, onSnapshot, orderBy, query, Timestamp, where, addDoc, serverTimestamp } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User } from 'lucide-react';
 import Link from 'next/link';
@@ -124,7 +124,6 @@ export default function StandupPage() {
       return;
     }
 
-    // Fire and forget, UI will update via Firestore listener
     try {
       await processStandupUpdate({
         participantName: currentParticipant,
@@ -134,22 +133,10 @@ export default function StandupPage() {
       const error = e instanceof Error ? e.message : 'An unknown error occurred.';
       console.error("Error processing standup update:", e);
       toast({
-        title: 'AI Summary Failed',
-        description: 'Could not summarize the update, but the transcript was saved.',
+        title: 'Transcript Save Failed',
+        description: 'Could not save the update to the database.',
         variant: 'destructive',
       });
-      // Save raw transcript if AI fails
-      try {
-        await addDoc(collection(db, 'standups'), {
-            participantName: currentParticipant,
-            summary: `(AI summary failed) Raw update: ${transcript}`,
-            transcription: transcript,
-            mentionedKeys: [],
-            timestamp: serverTimestamp(),
-        });
-      } catch (dbError) {
-         console.error("Firestore error after AI failure:", dbError);
-      }
     } finally {
       handleNextPerson(false);
     }
@@ -324,7 +311,7 @@ export default function StandupPage() {
              <Card>
                 <CardHeader>
                     <CardTitle>Today's Updates ({todaysUpdates.length})</CardTitle>
-                    <CardDescription>A live summary of all updates given today.</CardDescription>
+                    <CardDescription>A live feed of all updates given today.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <ScrollArea className="h-[300px]">
@@ -340,12 +327,7 @@ export default function StandupPage() {
                                                 {update.timestamp ? format(new Date((update.timestamp as Timestamp).seconds * 1000), 'p') : ''}
                                             </p>
                                         </div>
-                                        <p className="text-sm text-foreground/90">{update.summary}</p>
-                                        {update.mentionedKeys?.length > 0 && (
-                                            <div className="flex flex-wrap gap-2 pt-1">
-                                                {update.mentionedKeys.map(key => <Badge key={key} variant="secondary">{key}</Badge>)}
-                                            </div>
-                                        )}
+                                        <p className="text-sm text-foreground/90">{update.transcription}</p>
                                     </div>
                                 ))
                             )}

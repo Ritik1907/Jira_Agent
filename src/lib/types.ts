@@ -29,8 +29,8 @@ export interface ChatMessage {
 export interface StandupUpdate {
   id?: string;
   participantName: string;
-  summary: string;
-  transcription?: string;
+  summary?: string;
+  transcription: string;
   mentionedKeys?: string[];
   timestamp: any;
 }
