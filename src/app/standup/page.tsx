@@ -13,7 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { db } from '@/lib/firebase';
 import type { JiraAssignee, StandupUpdate } from '@/lib/types';
-import { collection, onSnapshot, orderBy, query, Timestamp, where, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, orderBy, query, Timestamp, where } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User } from 'lucide-react';
 import Link from 'next/link';
@@ -113,7 +113,7 @@ export default function StandupPage() {
               setScrumState('finished');
           } else {
               setCurrentUserIndex(nextIndex);
-              setScrumState('listening');
+              startListening();
           }
       });
   }, [currentUserIndex, participants, currentParticipant]);
@@ -123,7 +123,7 @@ export default function StandupPage() {
       handleNextPerson(false);
       return;
     }
-
+    setScrumState('processing');
     try {
       await processStandupUpdate({
         participantName: currentParticipant,
@@ -143,13 +143,19 @@ export default function StandupPage() {
   }, [currentParticipant, toast, handleNextPerson]);
 
 
-  const stopListening = useCallback(() => {
+  const stopListening = useCallback((triggeredByTimer = false) => {
       if (timerRef.current) {
           clearInterval(timerRef.current);
           timerRef.current = null;
       }
       if (recognitionRef.current) {
-          recognitionRef.current.stop();
+          // if timer caused stop, onend will handle processing
+          // if button caused stop, we need to manually process
+          if (!triggeredByTimer) {
+              recognitionRef.current.stop();
+          } else {
+              recognitionRef.current.stop();
+          }
       }
   }, []);
 
@@ -165,7 +171,7 @@ export default function StandupPage() {
     timerRef.current = setInterval(() => {
         setTimeLeft(prev => {
             if (prev <= 1) {
-                stopListening();
+                stopListening(true);
                 return 0;
             }
             return prev - 1;
@@ -185,20 +191,22 @@ export default function StandupPage() {
 
           recognition.onresult = (event: SpeechRecognitionEvent) => {
               let interimTranscript = '';
-              let finalTranscript = '';
               for (let i = event.resultIndex; i < event.results.length; ++i) {
                   if (event.results[i].isFinal) {
-                      finalTranscript += event.results[i][0].transcript;
+                      finalTranscriptRef.current += event.results[i][0].transcript + ' ';
                   } else {
                       interimTranscript += event.results[i][0].transcript;
                   }
               }
-              setLiveTranscript(finalTranscript + interimTranscript);
-              finalTranscriptRef.current = finalTranscript;
+              setLiveTranscript(finalTranscriptRef.current + interimTranscript);
           };
 
           recognition.onend = () => {
               if (scrumState === 'listening') {
+                  if (timerRef.current) {
+                    clearInterval(timerRef.current);
+                    timerRef.current = null;
+                  }
                   processTranscript(finalTranscriptRef.current || liveTranscript);
               }
           };
@@ -207,9 +215,14 @@ export default function StandupPage() {
               if (event.error !== 'no-speech' && event.error !== 'aborted') {
                   toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
               }
+              // Even on error, move to next person.
+              if (scrumState === 'listening') {
+                stopListening();
+                handleNextPerson(true);
+              }
           };
       }
-  }, [scrumState, toast, liveTranscript, processTranscript]);
+  }, [scrumState, toast, liveTranscript, processTranscript, stopListening, handleNextPerson]);
 
 
   const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
