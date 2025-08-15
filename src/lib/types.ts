@@ -30,7 +30,7 @@ export interface StandupUpdate {
   id?: string;
   participantName: string;
   summary: string;
-  blockers?: string | null;
+  transcription?: string;
   mentionedKeys?: string[];
   timestamp: any;
 }

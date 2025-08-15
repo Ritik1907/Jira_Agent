@@ -2,7 +2,7 @@
 'use client';
 
 import { getJiraAssignees } from '@/ai/flows/get-jira-assignees';
-import { processStandupUpdate } from '@/ai/flows/process-standup-update';
+import { summarizeStandupAudio } from '@/ai/flows/summarize-standup-audio';
 import { runStandupFlow } from '@/ai/flows/start-standup-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech';
 import { Badge } from '@/components/ui/badge';
@@ -34,21 +34,19 @@ export default function StandupPage() {
   const [isLoadingAssignees, setIsLoadingAssignees] = useState(true);
 
   const [scrumState, setScrumState] = useState<ScrumState>('idle');
-  const [transcript, setTranscript] = useState('');
   const [participants, setParticipants] = useState<string[]>([]);
   const [currentUserIndex, setCurrentUserIndex] = useState(0);
   const [todaysUpdates, setTodaysUpdates] = useState<StandupUpdate[]>([]);
   const [timeLeft, setTimeLeft] = useState(COUNTDOWN_SECONDS);
   
-  const recognitionRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const finalTranscriptRef = useRef('');
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
 
   const currentParticipant = participants[currentUserIndex];
 
-  // Fetch assignees on component mount
   useEffect(() => {
     async function fetchAssignees() {
       if (!jiraUrl || !jiraEmail || !jiraApiToken || !jiraProjectKey) {
@@ -77,7 +75,6 @@ export default function StandupPage() {
     fetchAssignees();
   }, [jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken, toast]);
 
-  // Fetch today's standup updates from Firestore
   useEffect(() => {
     const today = new Date();
     const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -100,27 +97,104 @@ export default function StandupPage() {
       audioRef.current.src = audioDataUri;
       audioRef.current.play().catch(e => {
         console.error("Audio play failed:", e);
-        onEndCallback(); // Call callback on error to not block the flow
+        onEndCallback();
       });
       audioRef.current.onended = onEndCallback;
     } else {
-        // If there is no valid audio, just run the callback to continue the flow.
         onEndCallback();
     }
   }, []);
 
-  const stopListening = useCallback(() => {
+  const stopRecording = useCallback(() => {
     if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
     }
-    if (recognitionRef.current) {
-        recognitionRef.current.stop();
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
     }
   }, []);
 
-  const handleNextPerson = useCallback(async (isSkip = false) => {
-    stopListening();
+  const handleProcessAudio = useCallback(async (audioBlob: Blob) => {
+    if (!currentParticipant) return;
+    
+    setScrumState('processing');
+
+    const reader = new FileReader();
+    reader.readAsDataURL(audioBlob);
+    reader.onloadend = async () => {
+        const base64Audio = reader.result as string;
+        try {
+            await summarizeStandupAudio({
+                participantName: currentParticipant,
+                audioDataUri: base64Audio,
+            });
+        } catch(e) {
+            const error = e instanceof Error ? e.message : 'An unknown error occurred.';
+            toast({ title: 'Audio Processing Failed', description: error, variant: 'destructive' });
+        }
+        
+        // After processing, move to the next person automatically
+        const nextIndex = currentUserIndex + 1;
+        if (nextIndex >= participants.length) {
+            const { audio } = await textToSpeech("That's everyone! Great standup, team.");
+            playAudio(audio, () => setScrumState('finished'));
+        } else {
+             const nextParticipant = participants[nextIndex];
+             setCurrentUserIndex(nextIndex);
+             const { audio } = await textToSpeech(`Thank you, ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`);
+             playAudio(audio, () => setScrumState('listening'));
+        }
+    };
+  }, [currentParticipant, toast, currentUserIndex, participants, playAudio]);
+
+  const startRecording = useCallback(async () => {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorderRef.current = new MediaRecorder(stream);
+        audioChunksRef.current = [];
+
+        mediaRecorderRef.current.ondataavailable = event => {
+            audioChunksRef.current.push(event.data);
+        };
+
+        mediaRecorderRef.current.onstop = () => {
+            const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+            if (audioBlob.size > 0) {
+              handleProcessAudio(audioBlob);
+            }
+            stream.getTracks().forEach(track => track.stop()); // Release microphone
+        };
+
+        mediaRecorderRef.current.start();
+        setScrumState('listening');
+    } catch (err) {
+        toast({ title: 'Microphone Error', description: 'Could not access the microphone.', variant: 'destructive' });
+        setScrumState('idle');
+    }
+  }, [toast, handleProcessAudio]);
+
+  useEffect(() => {
+      if(scrumState === 'listening') {
+          startRecording();
+          setTimeLeft(COUNTDOWN_SECONDS);
+          timerRef.current = setInterval(() => {
+              setTimeLeft(prev => {
+                  if (prev <= 1) {
+                      stopRecording();
+                      return 0;
+                  }
+                  return prev - 1;
+              });
+          }, 1000);
+      }
+      return () => {
+        if(timerRef.current) clearInterval(timerRef.current);
+      }
+  }, [scrumState, stopRecording, startRecording]);
+
+  const handleNextPerson = async (isSkip = false) => {
+    stopRecording();
     const nextIndex = currentUserIndex + 1;
 
     if (nextIndex >= participants.length) {
@@ -132,114 +206,15 @@ export default function StandupPage() {
 
     setCurrentUserIndex(nextIndex);
     const nextParticipant = participants[nextIndex];
-    setTranscript('');
-    finalTranscriptRef.current = '';
     setScrumState('processing');
 
     const textToSay = isSkip
-      ? `Okay, skipping for now. Next up is ${nextParticipant}. What's your update?`
+      ? `Okay, skipping ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`
       : `Thank you, ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`;
 
     const { audio } = await textToSpeech(textToSay);
     playAudio(audio, () => setScrumState('listening'));
-  }, [currentUserIndex, participants, playAudio, currentParticipant, stopListening]);
-
-  const handleProcessUpdate = useCallback(async (text: string) => {
-    if (!text.trim() || !currentParticipant) {
-      // If there's no text, just move to the next person without processing.
-      handleNextPerson(true);
-      return;
-    }
-    
-    // Don't set state to processing, just fire and forget the update.
-    // The UI will move to the next person immediately.
-    // The `onSnapshot` listener will pick up the new update for the UI.
-    processStandupUpdate({
-      participantName: currentParticipant,
-      updateText: text,
-    }).then(result => {
-        // Log success or failure silently or with a subtle toast
-        console.log(`Update processed for ${currentParticipant}`, result);
-    }).catch(e => {
-        const error = e instanceof Error ? e.message : 'An unknown error occurred.';
-        toast({ title: 'Background Processing Failed', description: error, variant: 'destructive' });
-    });
-
-    // Move to the next person right away.
-    handleNextPerson(false);
-
-  }, [currentParticipant, toast, handleNextPerson]);
-  
-  // Initialize and manage Speech Recognition
-  useEffect(() => {
-    if (typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        recognitionRef.current = new SpeechRecognition();
-        const recognition = recognitionRef.current;
-        recognition.continuous = true; // Listen continuously
-        recognition.lang = 'en-US';
-        recognition.interimResults = true;
-
-        recognition.onresult = (event: SpeechRecognitionEvent) => {
-            let interim = '';
-            let final = '';
-            for (let i = event.resultIndex; i < event.results.length; ++i) {
-                if (event.results[i].isFinal) {
-                    final += event.results[i][0].transcript;
-                } else {
-                    interim += event.results[i][0].transcript;
-                }
-            }
-            if(final) finalTranscriptRef.current += (final + ' ');
-            setTranscript(finalTranscriptRef.current + interim);
-        };
-        
-        recognition.onend = () => {
-            // Since we now process in the background, this can trigger the processing.
-             if (scrumState === 'listening' && finalTranscriptRef.current.trim()) {
-                handleProcessUpdate(finalTranscriptRef.current);
-             }
-             finalTranscriptRef.current = '';
-        };
-
-        recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-            if (event.error !== 'no-speech' && event.error !== 'aborted') {
-              toast({ title: 'Voice recognition error', description: event.error, variant: 'destructive' });
-            }
-        };
-    }
-    return () => {
-      stopListening();
-      if (recognitionRef.current) {
-        recognitionRef.current.onresult = null;
-        recognitionRef.current.onend = null;
-        recognitionRef.current.onerror = null;
-        recognitionRef.current.abort();
-      }
-    };
-  }, [scrumState, handleProcessUpdate, toast, stopListening]);
-
-  // Start listening and timer when state changes to 'listening'
-  useEffect(() => {
-      if(scrumState === 'listening') {
-          if (recognitionRef.current) {
-            recognitionRef.current.start();
-          }
-          setTimeLeft(COUNTDOWN_SECONDS);
-          timerRef.current = setInterval(() => {
-              setTimeLeft(prev => {
-                  if (prev <= 1) {
-                      stopListening();
-                      return 0;
-                  }
-                  return prev - 1;
-              });
-          }, 1000);
-      }
-      return () => {
-        if(timerRef.current) clearInterval(timerRef.current);
-      }
-  }, [scrumState, stopListening]);
+  };
 
   const startStandup = async () => {
     setScrumState('starting');
@@ -252,8 +227,6 @@ export default function StandupPage() {
         }
         setParticipants(result.participants);
         setCurrentUserIndex(0);
-        setTranscript('');
-        finalTranscriptRef.current = '';
         
         playAudio(result.welcomeAudio, () => {
             setScrumState('listening');
@@ -267,20 +240,18 @@ export default function StandupPage() {
   }
 
   const endStandup = () => {
-    stopListening();
+    stopRecording();
     setScrumState('idle');
     setParticipants([]);
     setCurrentUserIndex(0);
-    setTranscript('');
-    finalTranscriptRef.current = '';
   }
   
   const getStatusText = () => {
     switch(scrumState) {
         case 'idle': return 'Click "Start Scrum" to begin.';
         case 'starting': return 'Getting things ready...';
-        case 'listening': return `Listening for ${currentParticipant}'s update...`;
-        case 'processing': return `Processing update for ${currentParticipant}...`;
+        case 'listening': return `Recording ${currentParticipant}'s update...`;
+        case 'processing': return `Processing audio for ${currentParticipant}...`;
         case 'speaking': return 'Speaking...';
         case 'finished': return "Standup complete! Great job, team.";
         default: return "Ready";
@@ -310,7 +281,6 @@ export default function StandupPage() {
                                 {scrumState === 'listening' ? <Mic className="h-6 w-6 text-destructive animate-pulse" /> : <Loader2 className="h-6 w-6 animate-spin" />}
                                 <span>{scrumState.charAt(0).toUpperCase() + scrumState.slice(1)}...</span>
                             </div>
-                            {transcript && <p className="text-md italic text-center text-foreground/80">"{transcript}"</p>}
                             <div className="flex gap-4 pt-4">
                                 <Button onClick={() => handleNextPerson(true)} variant="outline" disabled={scrumState !== 'listening'}><SkipForward className="mr-2" />Skip / Next</Button>
                                 <Button onClick={endStandup} variant="destructive"><Square className="mr-2" />End Standup</Button>
@@ -345,7 +315,6 @@ export default function StandupPage() {
                                             </p>
                                         </div>
                                         <p className="text-sm text-foreground/90">{update.summary}</p>
-                                        {update.blockers && <p className="text-sm text-destructive font-semibold">Blocker: {update.blockers}</p>}
                                         {update.mentionedKeys?.length > 0 && (
                                             <div className="flex flex-wrap gap-2 pt-1">
                                                 {update.mentionedKeys.map(key => <Badge key={key} variant="secondary">{key}</Badge>)}
