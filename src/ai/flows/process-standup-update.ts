@@ -60,6 +60,7 @@ const processStandupUpdateFlow = ai.defineFlow(
   },
   async (input) => {
     let structuredResult: { summary: string; mentionedKeys: string[] };
+    let transcription = input.updateText;
 
     try {
         // Step 1: Extract Jira ticket keys and generate a summary.
@@ -71,10 +72,11 @@ const processStandupUpdateFlow = ai.defineFlow(
         structuredResult = output;
 
     } catch (e) {
-        console.warn("AI processing for standup update failed. Using raw transcript as fallback.", e);
+        const error = e instanceof Error ? e.message : 'An unknown error occurred.';
+        console.warn(`AI processing for standup update failed. Using raw transcript as fallback. Error: ${error}`);
         // Fallback if AI summarization fails
         structuredResult = {
-            summary: `(AI summary failed) Raw update: ${input.updateText}`,
+            summary: `(AI summary failed: ${error})`,
             mentionedKeys: [], // Can't reliably extract keys without AI
         };
     }
@@ -84,6 +86,7 @@ const processStandupUpdateFlow = ai.defineFlow(
         await addDoc(collection(db, 'standups'), {
             participantName: input.participantName,
             summary: structuredResult.summary,
+            transcription: transcription, // Always save the full transcript
             mentionedKeys: structuredResult.mentionedKeys,
             timestamp: serverTimestamp(),
         });
