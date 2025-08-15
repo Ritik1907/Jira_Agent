@@ -119,23 +119,40 @@ export default function StandupPage() {
   }, [currentUserIndex, participants, currentParticipant]);
 
   const processTranscript = useCallback(async (transcript: string) => {
-      if (!currentParticipant || !transcript.trim()) {
-          handleNextPerson(false);
-          return;
-      };
+    if (!currentParticipant || !transcript.trim()) {
+      handleNextPerson(false);
+      return;
+    }
 
+    // Fire and forget, UI will update via Firestore listener
+    try {
+      await processStandupUpdate({
+        participantName: currentParticipant,
+        updateText: transcript,
+      });
+    } catch (e) {
+      const error = e instanceof Error ? e.message : 'An unknown error occurred.';
+      console.error("Error processing standup update:", e);
+      toast({
+        title: 'AI Summary Failed',
+        description: 'Could not summarize the update, but the transcript was saved.',
+        variant: 'destructive',
+      });
+      // Save raw transcript if AI fails
       try {
-          // Fire and forget, UI will update via Firestore listener
-          await processStandupUpdate({
-              participantName: currentParticipant,
-              updateText: transcript,
-          });
-      } catch (e) {
-          const error = e instanceof Error ? e.message : 'An unknown error occurred.';
-          toast({ title: 'Update Processing Failed', description: error, variant: 'destructive' });
-      } finally {
-          handleNextPerson(false);
+        await addDoc(collection(db, 'standups'), {
+            participantName: currentParticipant,
+            summary: `(AI summary failed) Raw update: ${transcript}`,
+            transcription: transcript,
+            mentionedKeys: [],
+            timestamp: serverTimestamp(),
+        });
+      } catch (dbError) {
+         console.error("Firestore error after AI failure:", dbError);
       }
+    } finally {
+      handleNextPerson(false);
+    }
   }, [currentParticipant, toast, handleNextPerson]);
 
 
