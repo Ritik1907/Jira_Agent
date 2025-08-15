@@ -2,7 +2,7 @@
 'use client';
 
 import { getJiraAssignees } from '@/ai/flows/get-jira-assignees';
-import { runStandupFlow } from '@/ai/flows/start-stand-up';
+import { runStandupFlow } from '@/ai/flows/start-standup-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
