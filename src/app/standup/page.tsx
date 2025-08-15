@@ -44,6 +44,7 @@ export default function StandupPage() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const finalTranscriptRef = useRef('');
+  const processingRef = useRef(false); // Ref to prevent double processing
   const { toast } = useToast();
 
   const currentParticipant = participants[currentUserIndex];
@@ -119,16 +120,17 @@ export default function StandupPage() {
   }, [currentUserIndex, participants, currentParticipant]);
 
   const processTranscript = useCallback(async (transcript: string) => {
-    if (!currentParticipant || !transcript.trim()) {
-      handleNextPerson(false);
-      return;
-    }
+    if (processingRef.current) return;
+    processingRef.current = true;
+
     setScrumState('processing');
     try {
-      await processStandupUpdate({
-        participantName: currentParticipant,
-        updateText: transcript,
-      });
+        if (currentParticipant && transcript.trim()) {
+            await processStandupUpdate({
+                participantName: currentParticipant,
+                updateText: transcript,
+            });
+        }
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred.';
       console.error("Error processing standup update:", e);
@@ -139,28 +141,26 @@ export default function StandupPage() {
       });
     } finally {
       handleNextPerson(false);
+      processingRef.current = false; // Reset for next person
     }
   }, [currentParticipant, toast, handleNextPerson]);
 
 
-  const stopListening = useCallback((triggeredByTimer = false) => {
-      if (timerRef.current) {
-          clearInterval(timerRef.current);
-          timerRef.current = null;
-      }
-      if (recognitionRef.current) {
-          // if timer caused stop, onend will handle processing
-          // if button caused stop, we need to manually process
-          if (!triggeredByTimer) {
-              recognitionRef.current.stop();
-          } else {
-              recognitionRef.current.stop();
-          }
-      }
-  }, []);
+  const stopListening = useCallback(() => {
+    if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+    }
+    if (recognitionRef.current && scrumState === 'listening') {
+        recognitionRef.current.stop();
+        // Force processing, as onend can be unreliable
+        processTranscript(finalTranscriptRef.current || liveTranscript);
+    }
+  }, [liveTranscript, processTranscript, scrumState]);
 
   const startListening = useCallback(() => {
     if (!recognitionRef.current) return;
+    processingRef.current = false;
     finalTranscriptRef.current = '';
     setLiveTranscript('');
     recognitionRef.current.start();
@@ -171,7 +171,7 @@ export default function StandupPage() {
     timerRef.current = setInterval(() => {
         setTimeLeft(prev => {
             if (prev <= 1) {
-                stopListening(true);
+                stopListening();
                 return 0;
             }
             return prev - 1;
@@ -191,6 +191,7 @@ export default function StandupPage() {
 
           recognition.onresult = (event: SpeechRecognitionEvent) => {
               let interimTranscript = '';
+              finalTranscriptRef.current = ''; // Reset final transcript on new results
               for (let i = event.resultIndex; i < event.results.length; ++i) {
                   if (event.results[i].isFinal) {
                       finalTranscriptRef.current += event.results[i][0].transcript + ' ';
@@ -202,27 +203,24 @@ export default function StandupPage() {
           };
 
           recognition.onend = () => {
-              if (scrumState === 'listening') {
-                  if (timerRef.current) {
-                    clearInterval(timerRef.current);
-                    timerRef.current = null;
-                  }
-                  processTranscript(finalTranscriptRef.current || liveTranscript);
-              }
+             // onend is not fully reliable, so critical logic is moved to stopListening
+             // We can use this to clean up state if needed, but not for primary flow control.
+             if (timerRef.current) {
+                clearInterval(timerRef.current);
+                timerRef.current = null;
+             }
           };
 
           recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
               if (event.error !== 'no-speech' && event.error !== 'aborted') {
                   toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
               }
-              // Even on error, move to next person.
               if (scrumState === 'listening') {
                 stopListening();
-                handleNextPerson(true);
               }
           };
       }
-  }, [scrumState, toast, liveTranscript, processTranscript, stopListening, handleNextPerson]);
+  }, [scrumState, toast, stopListening]);
 
 
   const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
@@ -416,3 +414,5 @@ export default function StandupPage() {
     </div>
   );
 }
+
+    
