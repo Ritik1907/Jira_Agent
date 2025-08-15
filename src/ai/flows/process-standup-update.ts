@@ -24,6 +24,7 @@ export type ProcessStandupUpdateInput = z.infer<typeof ProcessStandupUpdateInput
 const ProcessStandupUpdateOutputSchema = z.object({
   success: z.boolean().describe('Whether the update was saved successfully.'),
   transcription: z.string().describe('The saved transcription of the standup update.'),
+  error: z.string().optional().describe('An error message if saving failed.'),
 });
 export type ProcessStandupUpdateOutput = z.infer<typeof ProcessStandupUpdateOutputSchema>;
 
@@ -43,16 +44,24 @@ const processStandupUpdateFlow = ai.defineFlow(
             transcription: input.updateText,
             timestamp: serverTimestamp(),
         });
-    } catch (e) {
-        console.error("Firestore error: Failed to save standup update.", e);
-        // We can still return the summary to the client even if Firestore fails
-    }
 
-    // Step 2: Return the transcription to the client
-    return {
-        success: true,
-        transcription: input.updateText,
-    };
+        // Step 2: Return a success response to the client
+        return {
+            success: true,
+            transcription: input.updateText,
+        };
+
+    } catch (e) {
+        const errorMessage = e instanceof Error ? e.message : 'An unknown error occurred.';
+        console.error("Firestore error: Failed to save standup update.", errorMessage);
+        
+        // Return a structured error response instead of crashing
+        return {
+            success: false,
+            transcription: input.updateText, // Still return the text so it's not lost
+            error: `Failed to save update to Firestore. Please check server logs and Firebase configuration. Details: ${errorMessage}`,
+        };
+    }
   }
 );
 

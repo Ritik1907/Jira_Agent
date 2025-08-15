@@ -2,7 +2,7 @@
 'use client';
 
 import { getJiraAssignees } from '@/ai/flows/get-jira-assignees';
-import { runStandupFlow } from '@/ai/flows/start-standup-flow';
+import { runStandupFlow } from '@/ai/flows/start-stand-up';
 import { textToSpeech } from '@/ai/flows/text-to-speech';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -89,9 +89,16 @@ export default function StandupPage() {
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const updates = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as StandupUpdate));
       setTodaysUpdates(updates);
+    }, (error) => {
+      console.error("Firestore snapshot error: ", error);
+      toast({
+        title: "Live Update Error",
+        description: "Could not connect to Firestore to get live standup updates. Please check your Firebase configuration and security rules.",
+        variant: "destructive"
+      })
     });
     return () => unsubscribe();
-  }, []);
+  }, [toast]);
   
   const handleNextPerson = useCallback(async (isSkip = false) => {
       const nextIndex = currentUserIndex + 1;
@@ -122,21 +129,27 @@ export default function StandupPage() {
   const processTranscript = useCallback(async (transcript: string) => {
     if (processingRef.current) return;
     processingRef.current = true;
-
     setScrumState('processing');
     try {
-        if (currentParticipant && transcript.trim()) {
-            await processStandupUpdate({
-                participantName: currentParticipant,
-                updateText: transcript,
-            });
+      if (currentParticipant && transcript.trim()) {
+        const result = await processStandupUpdate({
+          participantName: currentParticipant,
+          updateText: transcript,
+        });
+        if (!result.success) {
+          toast({
+            title: 'Transcript Save Failed',
+            description: result.error || 'Could not save the update to the database.',
+            variant: 'destructive',
+          });
         }
+      }
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred.';
       console.error("Error processing standup update:", e);
       toast({
-        title: 'Transcript Save Failed',
-        description: 'Could not save the update to the database.',
+        title: 'Transcript Processing Failed',
+        description: error,
         variant: 'destructive',
       });
     } finally {
@@ -146,7 +159,7 @@ export default function StandupPage() {
   }, [currentParticipant, toast, handleNextPerson]);
 
 
-  const stopListening = useCallback(() => {
+ const stopListening = useCallback(() => {
     if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -171,6 +184,7 @@ export default function StandupPage() {
     timerRef.current = setInterval(() => {
         setTimeLeft(prev => {
             if (prev <= 1) {
+                if (timerRef.current) clearInterval(timerRef.current);
                 stopListening();
                 return 0;
             }
@@ -191,23 +205,25 @@ export default function StandupPage() {
 
           recognition.onresult = (event: SpeechRecognitionEvent) => {
               let interimTranscript = '';
-              finalTranscriptRef.current = ''; // Reset final transcript on new results
+              let finalSinceLastResult = '';
               for (let i = event.resultIndex; i < event.results.length; ++i) {
                   if (event.results[i].isFinal) {
-                      finalTranscriptRef.current += event.results[i][0].transcript + ' ';
+                      finalSinceLastResult += event.results[i][0].transcript + ' ';
                   } else {
                       interimTranscript += event.results[i][0].transcript;
                   }
+              }
+              if (finalSinceLastResult) {
+                finalTranscriptRef.current += finalSinceLastResult;
               }
               setLiveTranscript(finalTranscriptRef.current + interimTranscript);
           };
 
           recognition.onend = () => {
-             // onend is not fully reliable, so critical logic is moved to stopListening
-             // We can use this to clean up state if needed, but not for primary flow control.
-             if (timerRef.current) {
-                clearInterval(timerRef.current);
-                timerRef.current = null;
+             if (scrumState === 'listening' && !processingRef.current) {
+                // onend is not fully reliable, so critical logic is in stopListening
+                // This is a fallback in case stopListening isn't called explicitly.
+                 processTranscript(finalTranscriptRef.current || liveTranscript);
              }
           };
 
@@ -220,7 +236,7 @@ export default function StandupPage() {
               }
           };
       }
-  }, [scrumState, toast, stopListening]);
+  }, [scrumState, toast, stopListening, liveTranscript, processTranscript]);
 
 
   const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
@@ -261,7 +277,9 @@ export default function StandupPage() {
   }
 
   const endStandup = () => {
-    stopListening();
+    if (scrumState === 'listening') {
+      stopListening();
+    }
     setScrumState('idle');
     setParticipants([]);
     setCurrentUserIndex(0);
@@ -306,7 +324,7 @@ export default function StandupPage() {
                                 <p className="text-sm text-center text-muted-foreground p-2 bg-background/50 rounded-md max-h-24 overflow-y-auto">{liveTranscript}</p>
                             )}
                             <div className="flex gap-4 pt-4">
-                                <Button onClick={() => { stopListening(); handleNextPerson(true); }} variant="outline" disabled={scrumState !== 'listening'}><SkipForward className="mr-2" />Skip / Next</Button>
+                                <Button onClick={() => handleNextPerson(true)} variant="outline" disabled={scrumState !== 'listening'}><SkipForward className="mr-2" />Skip / Next</Button>
                                 <Button onClick={endStandup} variant="destructive"><Square className="mr-2" />End Standup</Button>
                             </div>
                         </>
@@ -414,5 +432,3 @@ export default function StandupPage() {
     </div>
   );
 }
-
-    
