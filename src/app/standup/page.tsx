@@ -2,7 +2,6 @@
 'use client';
 
 import { getJiraAssignees } from '@/ai/flows/get-jira-assignees';
-import { summarizeStandupAudio } from '@/ai/flows/summarize-standup-audio';
 import { runStandupFlow } from '@/ai/flows/start-standup-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +19,7 @@ import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User } from 'lucide
 import Link from 'next/link';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { CountdownCircle } from '@/components/countdown-circle';
+import { processStandupUpdate } from '@/ai/flows/process-standup-update';
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
 const COUNTDOWN_SECONDS = 30;
@@ -38,11 +38,12 @@ export default function StandupPage() {
   const [currentUserIndex, setCurrentUserIndex] = useState(0);
   const [todaysUpdates, setTodaysUpdates] = useState<StandupUpdate[]>([]);
   const [timeLeft, setTimeLeft] = useState(COUNTDOWN_SECONDS);
+  const [liveTranscript, setLiveTranscript] = useState('');
   
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
+  const recognitionRef = useRef<SpeechRecognition | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const finalTranscriptRef = useRef('');
   const { toast } = useToast();
 
   const currentParticipant = participants[currentUserIndex];
@@ -90,6 +91,122 @@ export default function StandupPage() {
     });
     return () => unsubscribe();
   }, []);
+  
+  const handleNextPerson = useCallback(async (isSkip = false) => {
+      const nextIndex = currentUserIndex + 1;
+
+      let textToSay = '';
+      if (nextIndex >= participants.length) {
+          textToSay = "That's everyone! Great standup, team.";
+      } else {
+          const nextParticipant = participants[nextIndex];
+          textToSay = isSkip
+              ? `Okay, skipping ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`
+              : `Thank you, ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`;
+      }
+      
+      setScrumState('processing');
+      const { audio } = await textToSpeech(textToSay);
+
+      playAudio(audio, () => {
+          if (nextIndex >= participants.length) {
+              setScrumState('finished');
+          } else {
+              setCurrentUserIndex(nextIndex);
+              setScrumState('listening');
+          }
+      });
+  }, [currentUserIndex, participants, currentParticipant]);
+
+  const processTranscript = useCallback(async (transcript: string) => {
+      if (!currentParticipant || !transcript.trim()) {
+          handleNextPerson(false);
+          return;
+      };
+
+      try {
+          // Fire and forget, UI will update via Firestore listener
+          await processStandupUpdate({
+              participantName: currentParticipant,
+              updateText: transcript,
+          });
+      } catch (e) {
+          const error = e instanceof Error ? e.message : 'An unknown error occurred.';
+          toast({ title: 'Update Processing Failed', description: error, variant: 'destructive' });
+      } finally {
+          handleNextPerson(false);
+      }
+  }, [currentParticipant, toast, handleNextPerson]);
+
+
+  const stopListening = useCallback(() => {
+      if (timerRef.current) {
+          clearInterval(timerRef.current);
+          timerRef.current = null;
+      }
+      if (recognitionRef.current) {
+          recognitionRef.current.stop();
+      }
+  }, []);
+
+  const startListening = useCallback(() => {
+    if (!recognitionRef.current) return;
+    finalTranscriptRef.current = '';
+    setLiveTranscript('');
+    recognitionRef.current.start();
+    setScrumState('listening');
+    
+    // Timer
+    setTimeLeft(COUNTDOWN_SECONDS);
+    timerRef.current = setInterval(() => {
+        setTimeLeft(prev => {
+            if (prev <= 1) {
+                stopListening();
+                return 0;
+            }
+            return prev - 1;
+        });
+    }, 1000);
+  }, [stopListening]);
+  
+  
+  useEffect(() => {
+      if (typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+          const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+          recognitionRef.current = new SpeechRecognition();
+          const recognition = recognitionRef.current;
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.lang = 'en-US';
+
+          recognition.onresult = (event: SpeechRecognitionEvent) => {
+              let interimTranscript = '';
+              let finalTranscript = '';
+              for (let i = event.resultIndex; i < event.results.length; ++i) {
+                  if (event.results[i].isFinal) {
+                      finalTranscript += event.results[i][0].transcript;
+                  } else {
+                      interimTranscript += event.results[i][0].transcript;
+                  }
+              }
+              setLiveTranscript(finalTranscript + interimTranscript);
+              finalTranscriptRef.current = finalTranscript;
+          };
+
+          recognition.onend = () => {
+              if (scrumState === 'listening') {
+                  processTranscript(finalTranscriptRef.current || liveTranscript);
+              }
+          };
+
+          recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+              if (event.error !== 'no-speech' && event.error !== 'aborted') {
+                  toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
+              }
+          };
+      }
+  }, [scrumState, toast, liveTranscript, processTranscript]);
+
 
   const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
     if (audioRef.current && audioDataUri && audioDataUri.startsWith('data:audio')) {
@@ -105,117 +222,6 @@ export default function StandupPage() {
     }
   }, []);
 
-  const stopRecording = useCallback(() => {
-    if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-    }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-        mediaRecorderRef.current.stop();
-    }
-  }, []);
-
-  const handleProcessAudio = useCallback(async (audioBlob: Blob) => {
-    if (!currentParticipant) return;
-    
-    setScrumState('processing');
-
-    const reader = new FileReader();
-    reader.readAsDataURL(audioBlob);
-    reader.onloadend = async () => {
-        const base64Audio = reader.result as string;
-        try {
-            await summarizeStandupAudio({
-                participantName: currentParticipant,
-                audioDataUri: base64Audio,
-            });
-        } catch(e) {
-            const error = e instanceof Error ? e.message : 'An unknown error occurred.';
-            toast({ title: 'Audio Processing Failed', description: error, variant: 'destructive' });
-        }
-        
-        // After processing, move to the next person automatically
-        const nextIndex = currentUserIndex + 1;
-        if (nextIndex >= participants.length) {
-            const { audio } = await textToSpeech("That's everyone! Great standup, team.");
-            playAudio(audio, () => setScrumState('finished'));
-        } else {
-             const nextParticipant = participants[nextIndex];
-             setCurrentUserIndex(nextIndex);
-             const { audio } = await textToSpeech(`Thank you, ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`);
-             playAudio(audio, () => setScrumState('listening'));
-        }
-    };
-  }, [currentParticipant, toast, currentUserIndex, participants, playAudio]);
-
-  const startRecording = useCallback(async () => {
-    try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaRecorderRef.current = new MediaRecorder(stream);
-        audioChunksRef.current = [];
-
-        mediaRecorderRef.current.ondataavailable = event => {
-            audioChunksRef.current.push(event.data);
-        };
-
-        mediaRecorderRef.current.onstop = () => {
-            const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-            if (audioBlob.size > 0) {
-              handleProcessAudio(audioBlob);
-            }
-            stream.getTracks().forEach(track => track.stop()); // Release microphone
-        };
-
-        mediaRecorderRef.current.start();
-        setScrumState('listening');
-    } catch (err) {
-        toast({ title: 'Microphone Error', description: 'Could not access the microphone.', variant: 'destructive' });
-        setScrumState('idle');
-    }
-  }, [toast, handleProcessAudio]);
-
-  useEffect(() => {
-      if(scrumState === 'listening') {
-          startRecording();
-          setTimeLeft(COUNTDOWN_SECONDS);
-          timerRef.current = setInterval(() => {
-              setTimeLeft(prev => {
-                  if (prev <= 1) {
-                      stopRecording();
-                      return 0;
-                  }
-                  return prev - 1;
-              });
-          }, 1000);
-      }
-      return () => {
-        if(timerRef.current) clearInterval(timerRef.current);
-      }
-  }, [scrumState, stopRecording, startRecording]);
-
-  const handleNextPerson = async (isSkip = false) => {
-    stopRecording();
-    const nextIndex = currentUserIndex + 1;
-
-    if (nextIndex >= participants.length) {
-      setScrumState('processing');
-      const { audio } = await textToSpeech("That's everyone! Great standup, team.");
-      playAudio(audio, () => setScrumState('finished'));
-      return;
-    }
-
-    setCurrentUserIndex(nextIndex);
-    const nextParticipant = participants[nextIndex];
-    setScrumState('processing');
-
-    const textToSay = isSkip
-      ? `Okay, skipping ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`
-      : `Thank you, ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`;
-
-    const { audio } = await textToSpeech(textToSay);
-    playAudio(audio, () => setScrumState('listening'));
-  };
-
   const startStandup = async () => {
     setScrumState('starting');
     try {
@@ -229,7 +235,7 @@ export default function StandupPage() {
         setCurrentUserIndex(0);
         
         playAudio(result.welcomeAudio, () => {
-            setScrumState('listening');
+            startListening();
         });
 
     } catch (e) {
@@ -240,7 +246,7 @@ export default function StandupPage() {
   }
 
   const endStandup = () => {
-    stopRecording();
+    stopListening();
     setScrumState('idle');
     setParticipants([]);
     setCurrentUserIndex(0);
@@ -251,7 +257,7 @@ export default function StandupPage() {
         case 'idle': return 'Click "Start Scrum" to begin.';
         case 'starting': return 'Getting things ready...';
         case 'listening': return `Recording ${currentParticipant}'s update...`;
-        case 'processing': return `Processing audio for ${currentParticipant}...`;
+        case 'processing': return `Processing update for ${currentParticipant}...`;
         case 'speaking': return 'Speaking...';
         case 'finished': return "Standup complete! Great job, team.";
         default: return "Ready";
@@ -281,8 +287,11 @@ export default function StandupPage() {
                                 {scrumState === 'listening' ? <Mic className="h-6 w-6 text-destructive animate-pulse" /> : <Loader2 className="h-6 w-6 animate-spin" />}
                                 <span>{scrumState.charAt(0).toUpperCase() + scrumState.slice(1)}...</span>
                             </div>
+                             {liveTranscript && (
+                                <p className="text-sm text-center text-muted-foreground p-2 bg-background/50 rounded-md max-h-24 overflow-y-auto">{liveTranscript}</p>
+                            )}
                             <div className="flex gap-4 pt-4">
-                                <Button onClick={() => handleNextPerson(true)} variant="outline" disabled={scrumState !== 'listening'}><SkipForward className="mr-2" />Skip / Next</Button>
+                                <Button onClick={() => { stopListening(); handleNextPerson(true); }} variant="outline" disabled={scrumState !== 'listening'}><SkipForward className="mr-2" />Skip / Next</Button>
                                 <Button onClick={endStandup} variant="destructive"><Square className="mr-2" />End Standup</Button>
                             </div>
                         </>

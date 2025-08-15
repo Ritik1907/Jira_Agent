@@ -12,4 +12,4 @@ import '@/ai/flows/process-standup-update.ts';
 import '@/ai/flows/add-comment-to-jira-issue.ts';
 import '@/ai/flows/start-standup-flow.ts';
 import '@/ai/flows/get-jira-assignees.ts';
-import '@/ai/flows/summarize-standup-audio.ts';
+
