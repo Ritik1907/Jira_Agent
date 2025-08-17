@@ -4,25 +4,29 @@
 import { getJiraAssignees } from '@/ai/flows/get-jira-assignees';
 import { runStandupFlow } from '@/ai/flows/start-standup-flow';
 import { textToSpeech } from '@/ai/flows/text-to-speech';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
-import { db } from '@/lib/firebase';
-import type { JiraAssignee, StandupUpdate } from '@/lib/types';
-import { collection, onSnapshot, orderBy, query, Timestamp, where } from 'firebase/firestore';
-import { format } from 'date-fns';
-import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User } from 'lucide-react';
+import type { JiraAssignee } from '@/lib/types';
+import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, Copy, AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { CountdownCircle } from '@/components/countdown-circle';
 import { processStandupUpdate } from '@/ai/flows/process-standup-update';
+import { Badge } from '@/components/ui/badge';
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
 const COUNTDOWN_SECONDS = 30;
+
+interface ProcessedUpdate {
+    participantName: string;
+    update: string;
+    blocker: string;
+    transcription: string;
+}
 
 export default function StandupPage() {
   const [jiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
@@ -36,7 +40,7 @@ export default function StandupPage() {
   const [scrumState, setScrumState] = useState<ScrumState>('idle');
   const [participants, setParticipants] = useState<string[]>([]);
   const [currentUserIndex, setCurrentUserIndex] = useState(0);
-  const [todaysUpdates, setTodaysUpdates] = useState<StandupUpdate[]>([]);
+  const [processedUpdates, setProcessedUpdates] = useState<ProcessedUpdate[]>([]);
   const [timeLeft, setTimeLeft] = useState(COUNTDOWN_SECONDS);
   const [liveTranscript, setLiveTranscript] = useState('');
   
@@ -77,29 +81,6 @@ export default function StandupPage() {
     fetchAssignees();
   }, [jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken, toast]);
 
-  useEffect(() => {
-    const today = new Date();
-    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const standupsCollection = collection(db, 'standups');
-    const q = query(
-      standupsCollection,
-      where('timestamp', '>=', startOfToday),
-      orderBy('timestamp', 'desc')
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const updates = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as StandupUpdate));
-      setTodaysUpdates(updates);
-    }, (error) => {
-      console.error("Firestore snapshot error: ", error);
-      toast({
-        title: "Live Update Error",
-        description: "Could not connect to Firestore to get live standup updates. Please check your Firebase configuration and security rules.",
-        variant: "destructive"
-      })
-    });
-    return () => unsubscribe();
-  }, [toast]);
-  
   const handleNextPerson = useCallback(async (isSkip = false) => {
       const nextIndex = currentUserIndex + 1;
 
@@ -136,13 +117,7 @@ export default function StandupPage() {
           participantName: currentParticipant,
           updateText: transcript,
         });
-        if (!result.success) {
-          toast({
-            title: 'Transcript Save Failed',
-            description: result.error || 'Could not save the update to the database.',
-            variant: 'destructive',
-          });
-        }
+        setProcessedUpdates(prev => [...prev, result]);
       }
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred.';
@@ -158,8 +133,7 @@ export default function StandupPage() {
     }
   }, [currentParticipant, toast, handleNextPerson]);
 
-
- const stopListening = useCallback(() => {
+  const stopListening = useCallback(() => {
     if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -255,6 +229,7 @@ export default function StandupPage() {
 
   const startStandup = async () => {
     setScrumState('starting');
+    setProcessedUpdates([]);
     try {
         const result = await runStandupFlow({ jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken });
         if (result.participants.length === 0) {
@@ -296,6 +271,16 @@ export default function StandupPage() {
         default: return "Ready";
     }
   }
+
+  const handleCopyToClipboard = (update: ProcessedUpdate) => {
+    const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD format
+    const textToCopy = `${today}\t${update.participantName}\t${update.update}\t${update.blocker}`;
+    navigator.clipboard.writeText(textToCopy);
+    toast({
+      title: "Copied to Clipboard!",
+      description: "You can now paste this into your Google Sheet.",
+    });
+  };
   
   const renderContent = () => {
     if (scrumState !== 'idle') {
@@ -339,24 +324,38 @@ export default function StandupPage() {
             </Card>
              <Card>
                 <CardHeader>
-                    <CardTitle>Today's Updates ({todaysUpdates.length})</CardTitle>
-                    <CardDescription>A live feed of all updates given today.</CardDescription>
+                    <CardTitle>Today's Updates ({processedUpdates.length})</CardTitle>
+                    <CardDescription>AI-processed updates, ready for your spreadsheet.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <ScrollArea className="h-[300px]">
                         <div className="space-y-4">
-                            {todaysUpdates.length === 0 ? (
+                            {processedUpdates.length === 0 ? (
                                 <p className="text-sm text-muted-foreground text-center py-10">No updates yet for today.</p>
                             ) : (
-                                todaysUpdates.map(update => (
-                                    <div key={update.id} className="space-y-2 p-3 rounded-lg bg-muted/50">
-                                        <div className="flex justify-between items-center">
-                                            <p className="font-semibold text-sm">{update.participantName}</p>
-                                            <p className="text-xs text-muted-foreground">
-                                                {update.timestamp ? format(new Date((update.timestamp as Timestamp).seconds * 1000), 'p') : ''}
-                                            </p>
+                                processedUpdates.map((update, index) => (
+                                    <div key={index} className="space-y-2 p-3 rounded-lg bg-muted/50 relative group">
+                                        <p className="font-semibold text-sm">{update.participantName}</p>
+                                        <p className="text-sm text-foreground/90"><span className="font-medium">Update:</span> {update.update}</p>
+                                        <div className="flex items-center gap-2">
+                                            <p className="text-sm font-medium">Blocker:</p>
+                                            {update.blocker.toLowerCase() === 'none' ? (
+                                                <Badge variant="secondary">None</Badge>
+                                            ) : (
+                                                <Badge variant="destructive" className="flex items-center gap-1">
+                                                    <AlertTriangle className="h-3 w-3" /> {update.blocker}
+                                                </Badge>
+                                            )}
                                         </div>
-                                        <p className="text-sm text-foreground/90">{update.transcription}</p>
+                                        <Button 
+                                            variant="outline" 
+                                            size="icon" 
+                                            className="absolute top-2 right-2 h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
+                                            onClick={() => handleCopyToClipboard(update)}
+                                        >
+                                            <Copy className="h-4 w-4" />
+                                            <span className="sr-only">Copy update</span>
+                                        </Button>
                                     </div>
                                 ))
                             )}

@@ -4,15 +4,13 @@
 /**
  * @fileOverview An AI flow to process a user's daily standup update.
  *
- * - processStandupUpdate - Extracts ticket info, summarizes the update, and stores it.
+ * - processStandupUpdate - Extracts structured updates and blockers from a transcript.
  * - ProcessStandupUpdateInput - The input type for the flow.
  * - ProcessStandupUpdateOutput - The return type for the flow.
  */
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 
 // Schemas
 const ProcessStandupUpdateInputSchema = z.object({
@@ -22,11 +20,32 @@ const ProcessStandupUpdateInputSchema = z.object({
 export type ProcessStandupUpdateInput = z.infer<typeof ProcessStandupUpdateInputSchema>;
 
 const ProcessStandupUpdateOutputSchema = z.object({
-  success: z.boolean().describe('Whether the update was saved successfully.'),
-  transcription: z.string().describe('The saved transcription of the standup update.'),
-  error: z.string().optional().describe('An error message if saving failed.'),
+  participantName: z.string(),
+  update: z.string().describe("A summary of what the user worked on and plans to work on."),
+  blocker: z.string().describe("Any blockers the user mentioned. Should be 'None' if no blockers are mentioned."),
+  transcription: z.string(), // Keep the original transcript
 });
 export type ProcessStandupUpdateOutput = z.infer<typeof ProcessStandupUpdateOutputSchema>;
+
+
+const standupSummaryPrompt = ai.definePrompt({
+    name: 'standupSummaryPrompt',
+    input: { schema: z.object({ updateText: z.string() }) },
+    output: { schema: z.object({
+        update: z.string(),
+        blocker: z.string(),
+    })},
+    prompt: `You are an expert at summarizing daily standup meetings.
+    Analyze the following transcript from a team member.
+
+    Transcript:
+    "{{{updateText}}}"
+
+    **Your Task:**
+    1.  Create a concise summary of their update (what they did, what they are doing).
+    2.  Identify any blockers or impediments they mentioned. If they don't mention any, explicitly state 'None'.
+    `,
+});
 
 
 const processStandupUpdateFlow = ai.defineFlow(
@@ -37,29 +56,31 @@ const processStandupUpdateFlow = ai.defineFlow(
   },
   async (input) => {
     
-    // Step 1: Store the result in Firestore
+    // Step 1: Call the AI to get a structured summary
     try {
-        await addDoc(collection(db, 'standups'), {
-            participantName: input.participantName,
-            transcription: input.updateText,
-            timestamp: serverTimestamp(),
-        });
+        const { output } = await standupSummaryPrompt({ updateText: input.updateText });
+        
+        if (!output) {
+            throw new Error("AI did not return a valid summary.");
+        }
 
-        // Step 2: Return a success response to the client
         return {
-            success: true,
+            participantName: input.participantName,
+            update: output.update,
+            blocker: output.blocker,
             transcription: input.updateText,
         };
 
     } catch (e) {
         const errorMessage = e instanceof Error ? e.message : 'An unknown error occurred.';
-        console.error("Firestore error: Failed to save standup update.", errorMessage);
+        console.error("Standup processing error:", errorMessage);
         
         // Return a structured error response instead of crashing
         return {
-            success: false,
-            transcription: input.updateText, // Still return the text so it's not lost
-            error: `Failed to save update to Firestore. Please check server logs and Firebase configuration. Details: ${errorMessage}`,
+            participantName: input.participantName,
+            update: `(AI summary failed: ${errorMessage})`,
+            blocker: 'Unknown',
+            transcription: input.updateText,
         };
     }
   }
