@@ -90,14 +90,15 @@ const standupConductorFlow = ai.defineFlow(
 
     // Step 2: Generate a welcome message with the first user's name
     const firstUser = participants[0];
-    let welcomeText = `Hello team, let's start the standup. Kicking off with ${firstUser}. What's your update?`;
+    let welcomeText = `Hello team, let's start the standup. Kicking off with ${firstUser}. What did you do yesterday, what are you doing today, and are there any blockers?`;
 
     try {
-        const prompt = `You are a friendly and efficient standup meeting facilitator.
-        Generate a brief, welcoming opening line to start the daily standup.
-        The first person to give an update is {{firstUser}}.
+        const prompt = `You are an efficient standup meeting facilitator. 
+        Your tone is friendly but direct.
+        Start the meeting by welcoming the team and then prompt the first person for their update.
+        The prompt should ask what they did, what they plan to do next, and if they have blockers.
         
-        Example: "Good morning, team! Time for our daily standup. Let's kick things off with {{firstUser}}. What's your update?"`;
+        The first person to give an update is {{firstUser}}.`;
 
         const { text: generatedText } = await ai.generate({
             prompt: prompt,
@@ -105,7 +106,7 @@ const standupConductorFlow = ai.defineFlow(
             context: {
                 firstUser,
             },
-            config: { temperature: 0.7 },
+            config: { temperature: 0.5 },
         });
 
         if (generatedText) {

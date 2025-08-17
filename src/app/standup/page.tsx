@@ -13,7 +13,7 @@ import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { JiraAssignee } from '@/lib/types';
 import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, 'useState', useEffect, useRef, useCallback } from 'react';
 import { CountdownCircle } from '@/components/countdown-circle';
 import { processStandupUpdate } from '@/ai/flows/process-standup-update';
 import { Badge } from '@/components/ui/badge';
@@ -90,9 +90,8 @@ export default function StandupPage() {
           textToSay = "That's everyone! Great standup, team.";
       } else {
           const nextParticipant = participants[nextIndex];
-          textToSay = isSkip
-              ? `Okay, skipping ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`
-              : `Thank you, ${currentParticipant}. Next up is ${nextParticipant}. What's your update?`;
+          const actionText = isSkip ? `Okay, skipping ${currentParticipant}.` : `Thank you, ${currentParticipant}.`;
+          textToSay = `${actionText} Next up is ${nextParticipant}. What did you do, what's next, and are there any blockers?`;
       }
       
       setScrumState('processing');
