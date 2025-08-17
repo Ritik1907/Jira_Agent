@@ -15,7 +15,7 @@ import { searchJira } from '@/lib/actions';
 import type { JiraAssignee } from '@/lib/types';
 
 // Schemas
-export const GetJiraAssigneesInputSchema = z.object({
+const GetJiraAssigneesInputSchema = z.object({
   jiraProjectKey: z.string().describe("The Jira project key to fetch users from (e.g., 'PHOENIX')."),
   jiraUrl: z.string(),
   jiraEmail: z.string(),

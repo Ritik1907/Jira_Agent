@@ -13,7 +13,6 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { getJiraAssignees } from './get-jira-assignees';
 import type { GetJiraAssigneesInput } from './get-jira-assignees';
-import { GetJiraAssigneesInputSchema } from './get-jira-assignees';
 
 
 // Schemas
@@ -36,6 +35,13 @@ const ProcessStandupUpdateOutputSchema = z.object({
 });
 export type ProcessStandupUpdateOutput = z.infer<typeof ProcessStandupUpdateOutputSchema>;
 
+// This schema is defined here to avoid exporting it from a "use server" file.
+const GetJiraAssigneesInputSchema = z.object({
+  jiraProjectKey: z.string().describe("The Jira project key to fetch users from (e.g., 'PHOENIX')."),
+  jiraUrl: z.string(),
+  jiraEmail: z.string(),
+  jiraApiToken: z.string(),
+});
 
 // Tool to get a list of assignees to provide context to the LLM
 const getJiraAssigneesTool = ai.defineTool(
