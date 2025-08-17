@@ -11,12 +11,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { JiraAssignee } from '@/lib/types';
-import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, Copy, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { CountdownCircle } from '@/components/countdown-circle';
 import { processStandupUpdate } from '@/ai/flows/process-standup-update';
 import { Badge } from '@/components/ui/badge';
+import { addStandupUpdateToSheet } from '@/ai/flows/add-standup-update-to-sheet';
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
 const COUNTDOWN_SECONDS = 30;
@@ -113,11 +114,33 @@ export default function StandupPage() {
     setScrumState('processing');
     try {
       if (currentParticipant && transcript.trim()) {
-        const result = await processStandupUpdate({
+        const structuredResult = await processStandupUpdate({
           participantName: currentParticipant,
           updateText: transcript,
         });
-        setProcessedUpdates(prev => [...prev, result]);
+        setProcessedUpdates(prev => [...prev, structuredResult]);
+
+        // Now, send this structured data to the Google Sheet
+        const sheetResult = await addStandupUpdateToSheet({
+            name: structuredResult.participantName,
+            update: structuredResult.update,
+            blocker: structuredResult.blocker,
+        });
+
+        if (sheetResult.success) {
+            toast({
+                title: 'Update Saved!',
+                description: `Successfully saved ${structuredResult.participantName}'s update to the Google Sheet.`,
+                action: ( <div className="p-1 rounded-full bg-green-500 text-white"><CheckCircle2 className="h-4 w-4" /></div> )
+            });
+        } else {
+             toast({
+                title: 'Failed to Save Update',
+                description: sheetResult.message,
+                variant: 'destructive',
+            });
+        }
+
       }
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred.';
@@ -138,10 +161,11 @@ export default function StandupPage() {
         clearInterval(timerRef.current);
         timerRef.current = null;
     }
-    if (recognitionRef.current && scrumState === 'listening') {
-        recognitionRef.current.stop();
-        // Force processing, as onend can be unreliable
+    if (recognitionRef.current && (scrumState === 'listening' || scrumState === 'processing')) {
+      if (!processingRef.current) { // Prevent calling process twice
         processTranscript(finalTranscriptRef.current || liveTranscript);
+      }
+      recognitionRef.current.stop();
     }
   }, [liveTranscript, processTranscript, scrumState]);
 
@@ -195,8 +219,6 @@ export default function StandupPage() {
 
           recognition.onend = () => {
              if (scrumState === 'listening' && !processingRef.current) {
-                // onend is not fully reliable, so critical logic is in stopListening
-                // This is a fallback in case stopListening isn't called explicitly.
                  processTranscript(finalTranscriptRef.current || liveTranscript);
              }
           };
@@ -265,22 +287,12 @@ export default function StandupPage() {
         case 'idle': return 'Click "Start Scrum" to begin.';
         case 'starting': return 'Getting things ready...';
         case 'listening': return `Recording ${currentParticipant}'s update...`;
-        case 'processing': return `Processing update for ${currentParticipant}...`;
+        case 'processing': return `Processing and saving for ${currentParticipant}...`;
         case 'speaking': return 'Speaking...';
         case 'finished': return "Standup complete! Great job, team.";
         default: return "Ready";
     }
   }
-
-  const handleCopyToClipboard = (update: ProcessedUpdate) => {
-    const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD format
-    const textToCopy = `${today}\t${update.participantName}\t${update.update}\t${update.blocker}`;
-    navigator.clipboard.writeText(textToCopy);
-    toast({
-      title: "Copied to Clipboard!",
-      description: "You can now paste this into your Google Sheet.",
-    });
-  };
   
   const renderContent = () => {
     if (scrumState !== 'idle') {
@@ -325,7 +337,7 @@ export default function StandupPage() {
              <Card>
                 <CardHeader>
                     <CardTitle>Today's Updates ({processedUpdates.length})</CardTitle>
-                    <CardDescription>AI-processed updates, ready for your spreadsheet.</CardDescription>
+                    <CardDescription>AI-processed updates, saved to your spreadsheet.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <ScrollArea className="h-[300px]">
@@ -347,15 +359,6 @@ export default function StandupPage() {
                                                 </Badge>
                                             )}
                                         </div>
-                                        <Button 
-                                            variant="outline" 
-                                            size="icon" 
-                                            className="absolute top-2 right-2 h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
-                                            onClick={() => handleCopyToClipboard(update)}
-                                        >
-                                            <Copy className="h-4 w-4" />
-                                            <span className="sr-only">Copy update</span>
-                                        </Button>
                                     </div>
                                 ))
                             )}
