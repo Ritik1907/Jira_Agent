@@ -41,6 +41,7 @@ export default function StandupPage() {
   const [jiraEmail] = useLocalStorage('jiraEmail', '');
   const [jiraApiToken] = useLocalStorage('jiraApiToken', '');
   const [jiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
+  const [isMounted, setIsMounted] = useState(false);
 
   const [assignees, setAssignees] = useState<JiraAssignee[]>([]);
   const [isLoadingAssignees, setIsLoadingAssignees] = useState(true);
@@ -68,6 +69,10 @@ export default function StandupPage() {
   const { toast } = useToast();
 
   const currentParticipant = participants[currentUserIndex];
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   const fetchSummary = useCallback(async () => {
     setIsLoadingSummary(true);
@@ -392,6 +397,16 @@ export default function StandupPage() {
   }
   
   const renderContent = () => {
+    if (!isMounted) {
+      return (
+        <div className="p-4 md:p-6 space-y-6">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-48 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      );
+    }
+    
     if (scrumState !== 'idle') {
       return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 md:p-6">
