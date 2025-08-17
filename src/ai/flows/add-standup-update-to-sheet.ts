@@ -61,6 +61,9 @@ const addStandupUpdateToSheetFlow = ai.defineFlow(
       });
 
       if (response.ok) {
+        // It's common for Apps Script webhooks to return a redirect, even on success.
+        // The final response after the redirect is what we check.
+        // A successful post to the script often returns a simple JSON success message.
         const result = await response.json();
         if (result.status === 'success') {
           return {
