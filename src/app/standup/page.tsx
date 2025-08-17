@@ -15,8 +15,6 @@ import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, AlertTriangle
 import Link from 'next/link';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { CountdownCircle } from '@/components/countdown-circle';
-import { processStandupUpdate } from '@/ai/flows/process-standup-update';
-import { Badge } from '@/components/ui/badge';
 import { addStandupUpdateToSheet } from '@/ai/flows/add-standup-update-to-sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -36,7 +34,7 @@ interface ProcessedUpdate {
 }
 
 export default function StandupPage() {
-  const [jiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
+  const [jiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atian.net');
   const [jiraEmail] = useLocalStorage('jiraEmail', '');
   const [jiraApiToken] = useLocalStorage('jiraApiToken', '');
   const [jiraProjectKey, setJiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
@@ -133,62 +131,16 @@ export default function StandupPage() {
         onEndCallback();
     }
   }, []);
-
-  const startListening = useCallback(() => {
-    if (!recognitionRef.current || scrumState === 'listening') return;
-    processingRef.current = false;
-    finalTranscriptRef.current = '';
-    setLiveTranscript('');
-    setTypedUpdate(''); // Clear typed update as well
-    recognitionRef.current.start();
-    setScrumState('listening');
-    
-    setTimeLeft(COUNTDOWN_SECONDS);
-    if(timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-        setTimeLeft(prev => {
-            if (prev <= 1) {
-                if (timerRef.current) clearInterval(timerRef.current);
-                if (recognitionRef.current && !processingRef.current) {
-                    recognitionRef.current.stop();
-                }
-                return 0;
-            }
-            return prev - 1;
-        });
-    }, 1000);
-  }, [scrumState]);
-
-  const handleNextPerson = useCallback(async (isSkip = false) => {
-      const nextIndex = currentUserIndex + 1;
-
-      let textToSay = '';
-      if (nextIndex >= participants.length) {
-          textToSay = "That's everyone! Great standup, team.";
-      } else {
-          const nextParticipant = participants[nextIndex];
-          const actionText = isSkip ? `Okay, skipping ${currentParticipant}.` : `Thank you, ${currentParticipant}.`;
-          textToSay = `${actionText} Next up is ${nextParticipant}. What did you do, what's next, and are there any blockers?`;
-      }
-      
-      setScrumState('processing');
-      const { audio } = await textToSpeech(textToSay);
-      
-      playAudio(audio, () => {
-          if (nextIndex >= participants.length) {
-              setScrumState('finished');
-              fetchSummary(); // Refresh summary at the end
-          } else {
-              setCurrentUserIndex(nextIndex);
-              startListening();
-          }
-      });
-  }, [currentUserIndex, participants, currentParticipant, playAudio, startListening, fetchSummary]);
-
+  
+  // processTranscript is now passed as a dependency to startListening
   const processTranscript = useCallback(async (transcript: string) => {
     if (processingRef.current) return;
     processingRef.current = true;
-    
+
+    // Always stop listening first
+    if (recognitionRef.current) {
+        recognitionRef.current.stop();
+    }
     if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -230,28 +182,92 @@ export default function StandupPage() {
         variant: 'destructive',
       });
     } finally {
-      handleNextPerson(transcript.trim().length === 0);
+        const nextIndex = currentUserIndex + 1;
+        let textToSay = '';
+        if (nextIndex >= participants.length) {
+            textToSay = "That's everyone! Great standup, team.";
+        } else {
+            const nextParticipant = participants[nextIndex];
+            const actionText = transcript.trim().length === 0 ? `Okay, skipping ${currentParticipant}.` : `Thank you, ${currentParticipant}.`;
+            textToSay = `${actionText} Next up is ${nextParticipant}. What did you do, what's next, and are there any blockers?`;
+        }
+        
+        const { audio } = await textToSpeech(textToSay);
+        
+        playAudio(audio, () => {
+            if (nextIndex >= participants.length) {
+                setScrumState('finished');
+                fetchSummary(); // Refresh summary at the end
+            } else {
+                setCurrentUserIndex(nextIndex);
+                // We need to restart listening which is handled by this dependency chain.
+                // A better approach might be to call startListening directly, but let's see if this works.
+                // Re-enabling processing for the next person
+                processingRef.current = false; 
+                setLiveTranscript('');
+                setTypedUpdate('');
+                finalTranscriptRef.current = '';
+                setScrumState('listening');
+            }
+        });
     }
-  }, [currentParticipant, toast, handleNextPerson]);
+  }, [currentParticipant, toast, currentUserIndex, participants, playAudio, fetchSummary]);
+
+
+  const startListening = useCallback(() => {
+    if (!recognitionRef.current || scrumState === 'listening') return;
+    
+    processingRef.current = false;
+    finalTranscriptRef.current = '';
+    setLiveTranscript('');
+    setTypedUpdate(''); // Clear typed update as well
+    recognitionRef.current.start();
+    setScrumState('listening');
+    
+    setTimeLeft(COUNTDOWN_SECONDS);
+    if(timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+        setTimeLeft(prev => {
+            if (prev <= 1) {
+                if (timerRef.current) clearInterval(timerRef.current);
+                // Directly process the transcript on timeout
+                processTranscript(finalTranscriptRef.current || liveTranscript);
+                return 0;
+            }
+            return prev - 1;
+        });
+    }, 1000);
+  }, [scrumState, processTranscript, liveTranscript]);
+
+  useEffect(() => {
+    // This effect ensures that when the state is set back to 'listening' after an update, we actually start listening.
+    if (scrumState === 'listening' && recognitionRef.current) {
+        // A check to see if recognition is actually running.
+        // The API lacks a direct status check, so we re-initiate startListening.
+        startListening();
+    }
+  }, [scrumState, startListening]);
+
+
+  const handleNextPerson = useCallback(async (isSkip = false) => {
+      const transcriptToProcess = isSkip ? '' : (finalTranscriptRef.current || liveTranscript);
+      processTranscript(transcriptToProcess);
+  }, [liveTranscript, processTranscript]);
+  
   
   const stopListening = useCallback(() => {
     if (recognitionRef.current) {
-      recognitionRef.current.stop();
+      recognitionRef.current.stop(); // This will trigger onend, which calls processTranscript
     }
-    // Directly process transcript if listening was active to avoid getting stuck
-    if (scrumState === 'listening' && !processingRef.current) {
-      processTranscript(finalTranscriptRef.current || liveTranscript);
-    }
-  }, [scrumState, liveTranscript, processTranscript]);
+  }, []);
 
   const handleTypedSubmit = () => {
     if (!typedUpdate.trim()) return;
     if (recognitionRef.current) {
-        recognitionRef.current.stop();
+        recognitionRef.current.stop(); // Stop listening
     }
-    if (!processingRef.current) {
-        processTranscript(typedUpdate);
-    }
+    // Directly process typed update
+    processTranscript(typedUpdate);
   };
 
   const handleAsyncSubmit = async (e: React.FormEvent) => {
@@ -605,5 +621,3 @@ export default function StandupPage() {
     </div>
   );
 }
-
-    
