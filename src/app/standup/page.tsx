@@ -97,7 +97,6 @@ export default function StandupPage() {
       setScrumState('processing');
       const { audio } = await textToSpeech(textToSay);
       
-      // We define startListening inside handleNextPerson to avoid stale state issues in its closure
       const startListening = () => {
         if (!recognitionRef.current) return;
         processingRef.current = false;
@@ -112,7 +111,6 @@ export default function StandupPage() {
             setTimeLeft(prev => {
                 if (prev <= 1) {
                     if (timerRef.current) clearInterval(timerRef.current);
-                    
                     if (recognitionRef.current && !processingRef.current) {
                         recognitionRef.current.stop();
                     }
@@ -133,6 +131,16 @@ export default function StandupPage() {
       });
   }, [currentUserIndex, participants, currentParticipant]);
 
+  const stopListening = useCallback(() => {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+    }
+    // Directly process transcript if listening was active to avoid getting stuck
+    if (scrumState === 'listening' && !processingRef.current) {
+      processTranscript(finalTranscriptRef.current || liveTranscript);
+    }
+  }, [scrumState, liveTranscript]);
+
   const processTranscript = useCallback(async (transcript: string) => {
     if (processingRef.current) return;
     processingRef.current = true;
@@ -151,6 +159,7 @@ export default function StandupPage() {
         });
         setProcessedUpdates(prev => [...prev, structuredResult]);
 
+        // NOW, send the structured data to the sheet
         const sheetResult = await addStandupUpdateToSheet({
             name: structuredResult.participantName,
             update: structuredResult.update,
@@ -170,7 +179,6 @@ export default function StandupPage() {
                 variant: 'destructive',
             });
         }
-
       }
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred.';
@@ -212,9 +220,6 @@ export default function StandupPage() {
           };
 
           recognition.onend = () => {
-             // This is the key change: we check the processingRef guard here.
-             // If processTranscript has already been called by the timer, this does nothing.
-             // If the user stops speaking naturally, this will trigger the processing.
              if (!processingRef.current) {
                  processTranscript(finalTranscriptRef.current || liveTranscript);
              }
@@ -225,12 +230,12 @@ export default function StandupPage() {
                   toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
               }
               if (!processingRef.current) {
-                processTranscript(''); // process with an empty transcript to skip to the next person
+                processTranscript(''); 
               }
           };
       }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Run only once on mount to initialize
+  }, []); 
 
 
   const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
@@ -274,8 +279,7 @@ export default function StandupPage() {
               setTimeLeft(prev => {
                   if (prev <= 1) {
                       if (timerRef.current) clearInterval(timerRef.current);
-                      // Timer expires, stop recognition and process whatever we have.
-                      if (recognitionRef.current) {
+                      if (recognitionRef.current && scrumState === 'listening' && !processingRef.current) {
                         recognitionRef.current.stop();
                       }
                       return 0;
