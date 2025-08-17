@@ -132,7 +132,6 @@ export default function StandupPage() {
     }
   }, []);
   
-  // processTranscript is now passed as a dependency to startListening
   const processTranscript = useCallback(async (transcript: string) => {
     if (processingRef.current) return;
     processingRef.current = true;
@@ -152,8 +151,8 @@ export default function StandupPage() {
         const sheetResult = await addStandupUpdateToSheet({
             name: currentParticipant,
             update: transcript,
-            blocker: 'N/A', // Not processing for blockers anymore
-            mentionedKeys: [], // Not processing for keys anymore
+            blocker: 'N/A', 
+            mentionedKeys: [], 
         });
 
         if (sheetResult.success) {
