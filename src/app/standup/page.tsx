@@ -32,11 +32,7 @@ const COUNTDOWN_SECONDS = 30;
 
 interface ProcessedUpdate {
     participantName: string;
-    update: string;
-    blocker: string;
     transcription: string;
-    mentionedKeys?: string[];
-    mentionedIssues?: JiraIssue[];
 }
 
 export default function StandupPage() {
@@ -201,23 +197,17 @@ export default function StandupPage() {
     setScrumState('processing');
     try {
       if (currentParticipant && transcript.trim()) {
-        const structuredResult = await processStandupUpdate({
-          participantName: currentParticipant,
-          updateText: transcript,
-        });
-
-        // Send the structured data to the sheet first
         const sheetResult = await addStandupUpdateToSheet({
-            name: structuredResult.participantName,
-            update: structuredResult.update,
-            blocker: structuredResult.blocker,
-            mentionedKeys: structuredResult.mentionedKeys,
+            name: currentParticipant,
+            update: transcript,
+            blocker: 'N/A', // Not processing for blockers anymore
+            mentionedKeys: [], // Not processing for keys anymore
         });
 
         if (sheetResult.success) {
             toast({
                 title: 'Update Saved!',
-                description: `Successfully saved ${structuredResult.participantName}'s update to the Google Sheet.`,
+                description: `Successfully saved ${currentParticipant}'s update to the Google Sheet.`,
                 action: ( <div className="p-1 rounded-full bg-green-500 text-white"><CheckCircle2 className="h-4 w-4" /></div> )
             });
         } else {
@@ -228,20 +218,7 @@ export default function StandupPage() {
             });
         }
 
-        let mentionedIssues: JiraIssue[] = [];
-        if (structuredResult.mentionedKeys && structuredResult.mentionedKeys.length > 0) {
-            const issuesResult = await searchJira({
-                jql: `issueKey in (${structuredResult.mentionedKeys.join(',')})`,
-                jiraUrl,
-                jiraEmail,
-                jiraApiToken,
-            });
-            if (!('error' in issuesResult)) {
-                mentionedIssues = issuesResult;
-            }
-        }
-        
-        const finalUpdate = { ...structuredResult, mentionedIssues };
+        const finalUpdate = { participantName: currentParticipant, transcription: transcript };
         setProcessedUpdates(prev => [...prev, finalUpdate]);
       }
     } catch (e) {
@@ -255,7 +232,7 @@ export default function StandupPage() {
     } finally {
       handleNextPerson(transcript.trim().length === 0);
     }
-  }, [currentParticipant, toast, handleNextPerson, jiraUrl, jiraEmail, jiraApiToken]);
+  }, [currentParticipant, toast, handleNextPerson]);
   
   const stopListening = useCallback(() => {
     if (recognitionRef.current) {
@@ -286,16 +263,12 @@ export default function StandupPage() {
 
     setIsSubmittingAsync(true);
     try {
-      const structuredResult = await processStandupUpdate({
-        participantName: asyncUpdateName,
-        updateText: asyncUpdateText,
-      });
-
+      // No AI processing, send directly to sheet
       const sheetResult = await addStandupUpdateToSheet({
-        name: structuredResult.participantName,
-        update: structuredResult.update,
-        blocker: structuredResult.blocker,
-        mentionedKeys: structuredResult.mentionedKeys,
+        name: asyncUpdateName,
+        update: asyncUpdateText,
+        blocker: 'N/A',
+        mentionedKeys: [],
       });
 
       if (sheetResult.success) {
@@ -496,7 +469,7 @@ export default function StandupPage() {
              <Card>
                 <CardHeader>
                     <CardTitle>Today's Updates ({processedUpdates.length})</CardTitle>
-                    <CardDescription>AI-processed updates, saved to your spreadsheet.</CardDescription>
+                    <CardDescription>Raw transcripts saved to your spreadsheet.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <ScrollArea className="h-[380px]">
@@ -507,37 +480,7 @@ export default function StandupPage() {
                                 processedUpdates.map((update, index) => (
                                     <div key={index} className="space-y-2 p-3 rounded-lg bg-muted/50 relative group">
                                         <p className="font-semibold text-sm">{update.participantName}</p>
-                                        <p className="text-sm text-foreground/90"><span className="font-medium">Update:</span> {update.update}</p>
-                                        <div className="flex items-center gap-2">
-                                            <p className="text-sm font-medium">Blocker:</p>
-                                            {update.blocker.toLowerCase() === 'none' ? (
-                                                <Badge variant="secondary">None</Badge>
-                                            ) : (
-                                                <Badge variant="destructive" className="flex items-center gap-1">
-                                                    <AlertTriangle className="h-3 w-3" /> {update.blocker}
-                                                </Badge>
-                                            )}
-                                        </div>
-                                        {update.mentionedIssues && update.mentionedIssues.length > 0 && (
-                                            <div className="pt-2">
-                                                <p className="text-xs font-semibold mb-1">Mentioned Tickets:</p>
-                                                <div className="flex flex-wrap gap-2">
-                                                    {update.mentionedIssues.map(issue => (
-                                                        <a 
-                                                            key={issue.key}
-                                                            href={`${jiraUrl}/browse/${issue.key}`}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                        >
-                                                            <Badge variant="outline" className="hover:bg-accent">
-                                                                <Ticket className="h-3 w-3 mr-1"/>
-                                                                {issue.key}
-                                                            </Badge>
-                                                        </a>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        )}
+                                        <p className="text-sm text-foreground/90">{update.transcription}</p>
                                     </div>
                                 ))
                             )}
@@ -662,3 +605,5 @@ export default function StandupPage() {
     </div>
   );
 }
+
+    

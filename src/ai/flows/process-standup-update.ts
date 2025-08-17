@@ -85,6 +85,7 @@ const processStandupUpdateFlow = ai.defineFlow(
             update: `(AI summary failed: ${errorMessage})`,
             blocker: 'Unknown',
             transcription: input.updateText,
+            mentionedKeys: [],
         };
     }
   }
@@ -95,3 +96,5 @@ const processStandupUpdateFlow = ai.defineFlow(
 export async function processStandupUpdate(input: ProcessStandupUpdateInput): Promise<ProcessStandupUpdateOutput> {
   return processStandupUpdateFlow(input);
 }
+
+    
