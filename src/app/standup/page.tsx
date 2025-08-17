@@ -207,6 +207,11 @@ export default function StandupPage() {
     handleNextPerson(false);
   }, [scrumState, handleNextPerson]);
 
+  useEffect(() => {
+    if (timeLeft === 0) {
+      handleTypedSubmit();
+    }
+  }, [timeLeft, handleTypedSubmit]);
 
   // Dedicated effect for timer management
   useEffect(() => {
@@ -215,14 +220,7 @@ export default function StandupPage() {
       if (timerRef.current) clearInterval(timerRef.current);
       
       timerRef.current = setInterval(() => {
-        setTimeLeft(prev => {
-          if (prev <= 1) {
-            if (timerRef.current) clearInterval(timerRef.current);
-            handleTypedSubmit();
-            return 0;
-          }
-          return prev - 1;
-        });
+        setTimeLeft(prev => (prev > 0 ? prev - 1 : 0));
       }, 1000);
     } else {
       if (timerRef.current) {
@@ -234,9 +232,46 @@ export default function StandupPage() {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [scrumState, handleTypedSubmit]);
+  }, [scrumState]);
 
 
+  useEffect(() => {
+      if (typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+          const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+          recognitionRef.current = new SpeechRecognition();
+          const recognition = recognitionRef.current;
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.lang = 'en-US';
+
+          let finalTranscript = '';
+          recognition.onresult = (event: SpeechRecognitionEvent) => {
+              let interimTranscript = '';
+              for (let i = event.resultIndex; i < event.results.length; ++i) {
+                  if (event.results[i].isFinal) {
+                      finalTranscript += event.results[i][0].transcript + ' ';
+                  } else {
+                      interimTranscript += event.results[i][0].transcript;
+                  }
+              }
+              setTypedUpdate(finalTranscript + interimTranscript);
+          };
+
+          recognition.onend = () => {
+             finalTranscript = '';
+          };
+
+          recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+              if (event.error !== 'no-speech' && event.error !== 'aborted') {
+                  toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
+              }
+              if (scrumState === 'listening') {
+                handleTypedSubmit();
+              }
+          };
+      }
+  }, [toast, handleTypedSubmit, scrumState]);
+  
   useEffect(() => {
     if (scrumState === 'listening' && recognitionRef.current) {
         setTypedUpdate('');
@@ -286,43 +321,6 @@ export default function StandupPage() {
       setIsSubmittingAsync(false);
     }
   };
-  
-  useEffect(() => {
-      if (typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
-          const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-          recognitionRef.current = new SpeechRecognition();
-          const recognition = recognitionRef.current;
-          recognition.continuous = true;
-          recognition.interimResults = true;
-          recognition.lang = 'en-US';
-
-          let finalTranscript = '';
-          recognition.onresult = (event: SpeechRecognitionEvent) => {
-              let interimTranscript = '';
-              for (let i = event.resultIndex; i < event.results.length; ++i) {
-                  if (event.results[i].isFinal) {
-                      finalTranscript += event.results[i][0].transcript + ' ';
-                  } else {
-                      interimTranscript += event.results[i][0].transcript;
-                  }
-              }
-              setTypedUpdate(finalTranscript + interimTranscript);
-          };
-
-          recognition.onend = () => {
-             finalTranscript = '';
-          };
-
-          recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-              if (event.error !== 'no-speech' && event.error !== 'aborted') {
-                  toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
-              }
-              if (scrumState === 'listening') {
-                handleTypedSubmit();
-              }
-          };
-      }
-  }, [toast, handleTypedSubmit, scrumState]);
 
 
   const startStandup = async () => {
