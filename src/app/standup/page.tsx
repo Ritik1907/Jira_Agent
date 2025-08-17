@@ -11,13 +11,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { JiraAssignee } from '@/lib/types';
-import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, AlertTriangle, CheckCircle2, Send } from 'lucide-react';
 import Link from 'next/link';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { CountdownCircle } from '@/components/countdown-circle';
 import { processStandupUpdate } from '@/ai/flows/process-standup-update';
 import { Badge } from '@/components/ui/badge';
 import { addStandupUpdateToSheet } from '@/ai/flows/add-standup-update-to-sheet';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
 const COUNTDOWN_SECONDS = 30;
@@ -44,6 +46,7 @@ export default function StandupPage() {
   const [processedUpdates, setProcessedUpdates] = useState<ProcessedUpdate[]>([]);
   const [timeLeft, setTimeLeft] = useState(COUNTDOWN_SECONDS);
   const [liveTranscript, setLiveTranscript] = useState('');
+  const [typedUpdate, setTypedUpdate] = useState('');
   
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -96,6 +99,31 @@ export default function StandupPage() {
     }
   }, []);
 
+  const startListening = useCallback(() => {
+    if (!recognitionRef.current || scrumState === 'listening') return;
+    processingRef.current = false;
+    finalTranscriptRef.current = '';
+    setLiveTranscript('');
+    setTypedUpdate(''); // Clear typed update as well
+    recognitionRef.current.start();
+    setScrumState('listening');
+    
+    setTimeLeft(COUNTDOWN_SECONDS);
+    if(timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+        setTimeLeft(prev => {
+            if (prev <= 1) {
+                if (timerRef.current) clearInterval(timerRef.current);
+                if (recognitionRef.current && !processingRef.current) {
+                    recognitionRef.current.stop();
+                }
+                return 0;
+            }
+            return prev - 1;
+        });
+    }, 1000);
+  }, [scrumState]);
+
   const handleNextPerson = useCallback(async (isSkip = false) => {
       const nextIndex = currentUserIndex + 1;
 
@@ -111,30 +139,6 @@ export default function StandupPage() {
       setScrumState('processing');
       const { audio } = await textToSpeech(textToSay);
       
-      const startListening = () => {
-        if (!recognitionRef.current || scrumState === 'listening') return;
-        processingRef.current = false;
-        finalTranscriptRef.current = '';
-        setLiveTranscript('');
-        recognitionRef.current.start();
-        setScrumState('listening');
-        
-        setTimeLeft(COUNTDOWN_SECONDS);
-        if(timerRef.current) clearInterval(timerRef.current);
-        timerRef.current = setInterval(() => {
-            setTimeLeft(prev => {
-                if (prev <= 1) {
-                    if (timerRef.current) clearInterval(timerRef.current);
-                    if (recognitionRef.current && !processingRef.current) {
-                        recognitionRef.current.stop();
-                    }
-                    return 0;
-                }
-                return prev - 1;
-            });
-        }, 1000);
-      };
-
       playAudio(audio, () => {
           if (nextIndex >= participants.length) {
               setScrumState('finished');
@@ -143,7 +147,7 @@ export default function StandupPage() {
               startListening();
           }
       });
-  }, [currentUserIndex, participants, currentParticipant, playAudio, scrumState]);
+  }, [currentUserIndex, participants, currentParticipant, playAudio, startListening]);
 
   const processTranscript = useCallback(async (transcript: string) => {
     if (processingRef.current) return;
@@ -206,6 +210,16 @@ export default function StandupPage() {
       processTranscript(finalTranscriptRef.current || liveTranscript);
     }
   }, [scrumState, liveTranscript, processTranscript]);
+
+  const handleTypedSubmit = () => {
+    if (!typedUpdate.trim()) return;
+    if (recognitionRef.current) {
+        recognitionRef.current.stop();
+    }
+    if (!processingRef.current) {
+        processTranscript(typedUpdate);
+    }
+  };
   
   useEffect(() => {
       if (typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
@@ -264,30 +278,6 @@ export default function StandupPage() {
         setParticipants(result.participants);
         setCurrentUserIndex(0);
         
-        const startListening = () => {
-          if (!recognitionRef.current || scrumState === 'listening') return;
-          processingRef.current = false;
-          finalTranscriptRef.current = '';
-          setLiveTranscript('');
-          recognitionRef.current.start();
-          setScrumState('listening');
-          
-          setTimeLeft(COUNTDOWN_SECONDS);
-          if(timerRef.current) clearInterval(timerRef.current);
-          timerRef.current = setInterval(() => {
-              setTimeLeft(prev => {
-                  if (prev <= 1) {
-                      if (timerRef.current) clearInterval(timerRef.current);
-                      if (recognitionRef.current && scrumState === 'listening' && !processingRef.current) {
-                        stopListening();
-                      }
-                      return 0;
-                  }
-                  return prev - 1;
-              });
-          }, 1000);
-        };
-
         playAudio(result.welcomeAudio, () => {
             startListening();
         });
@@ -338,7 +328,7 @@ export default function StandupPage() {
                         </div>
                     )}
                 </CardHeader>
-                <CardContent className="flex flex-col items-center justify-center space-y-4 p-4 rounded-lg bg-muted/50 h-[300px]">
+                <CardContent className="flex flex-col items-center justify-center space-y-4 p-4 rounded-lg bg-muted/50 h-[380px]">
                    
                      {(scrumState !== 'idle' && scrumState !== 'finished') && (
                         <>
@@ -350,6 +340,31 @@ export default function StandupPage() {
                              {liveTranscript && (
                                 <p className="text-sm text-center text-muted-foreground p-2 bg-background/50 rounded-md max-h-24 overflow-y-auto">{liveTranscript}</p>
                             )}
+
+                            {scrumState === 'listening' && (
+                                <div className="w-full space-y-2 pt-2">
+                                    <Label htmlFor="typed-update">Or type your update</Label>
+                                    <div className="relative">
+                                        <Textarea
+                                            id="typed-update"
+                                            placeholder={`Type update for ${currentParticipant}...`}
+                                            value={typedUpdate}
+                                            onChange={(e) => setTypedUpdate(e.target.value)}
+                                            rows={3}
+                                            className="pr-12"
+                                        />
+                                        <Button
+                                            size="icon"
+                                            className="absolute right-2 top-1/2 -translate-y-1/2"
+                                            onClick={handleTypedSubmit}
+                                            disabled={!typedUpdate.trim()}
+                                        >
+                                            <Send className="h-5 w-5" />
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="flex gap-4 pt-4">
                                 <Button onClick={() => handleNextPerson(true)} variant="outline" disabled={scrumState !== 'listening'}><SkipForward className="mr-2" />Skip / Next</Button>
                                 <Button onClick={endStandup} variant="destructive"><Square className="mr-2" />End Standup</Button>
@@ -370,7 +385,7 @@ export default function StandupPage() {
                     <CardDescription>AI-processed updates, saved to your spreadsheet.</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <ScrollArea className="h-[300px]">
+                    <ScrollArea className="h-[380px]">
                         <div className="space-y-4">
                             {processedUpdates.length === 0 ? (
                                 <p className="text-sm text-muted-foreground text-center py-10">No updates yet for today.</p>
@@ -464,3 +479,4 @@ export default function StandupPage() {
     </div>
   );
 }
+
