@@ -10,8 +10,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
-import type { JiraAssignee, JiraIssue } from '@/lib/types';
-import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, AlertTriangle, CheckCircle2, Send, Ticket } from 'lucide-react';
+import type { JiraAssignee } from '@/lib/types';
+import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, CheckCircle2, Send } from 'lucide-react';
 import Link from 'next/link';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { CountdownCircle } from '@/components/countdown-circle';
@@ -22,7 +22,6 @@ import { Input } from '@/components/ui/input';
 import { getStandupSummary } from '@/ai/flows/get-standup-summary';
 import type { StandupEntry } from '@/ai/flows/get-standup-summary';
 import { StandupSummary } from '@/components/standup-summary';
-import { searchJira } from '@/lib/actions';
 
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
@@ -50,7 +49,6 @@ export default function StandupPage() {
   const [currentUserIndex, setCurrentUserIndex] = useState(0);
   const [processedUpdates, setProcessedUpdates] = useState<ProcessedUpdate[]>([]);
   const [timeLeft, setTimeLeft] = useState(COUNTDOWN_SECONDS);
-  const [liveTranscript, setLiveTranscript] = useState('');
   const [typedUpdate, setTypedUpdate] = useState('');
 
   // For the async text form
@@ -61,7 +59,6 @@ export default function StandupPage() {
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const finalTranscriptRef = useRef('');
   const processingRef = useRef(false); // Ref to prevent double processing
   const { toast } = useToast();
 
@@ -132,43 +129,45 @@ export default function StandupPage() {
     }
   }, []);
   
-  const processTranscript = useCallback(async (transcript: string) => {
+  const handleNextPerson = useCallback(async (isSkip = false) => {
     if (processingRef.current) return;
     processingRef.current = true;
-
-    // Always stop listening first
+  
     if (recognitionRef.current) {
-        recognitionRef.current.stop();
+      recognitionRef.current.stop();
     }
     if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
+      clearInterval(timerRef.current);
+      timerRef.current = null;
     }
-    
+  
     setScrumState('processing');
+  
+    const transcript = isSkip ? '' : typedUpdate;
+  
     try {
       if (currentParticipant && transcript.trim()) {
         const sheetResult = await addStandupUpdateToSheet({
-            name: currentParticipant,
-            update: transcript,
-            blocker: 'N/A', 
-            mentionedKeys: [], 
+          name: currentParticipant,
+          update: transcript,
+          blocker: 'N/A',
+          mentionedKeys: [],
         });
-
+  
         if (sheetResult.success) {
-            toast({
-                title: 'Update Saved!',
-                description: `Successfully saved ${currentParticipant}'s update to the Google Sheet.`,
-                action: ( <div className="p-1 rounded-full bg-green-500 text-white"><CheckCircle2 className="h-4 w-4" /></div> )
-            });
+          toast({
+            title: 'Update Saved!',
+            description: `Successfully saved ${currentParticipant}'s update to the Google Sheet.`,
+            action: ( <div className="p-1 rounded-full bg-green-500 text-white"><CheckCircle2 className="h-4 w-4" /></div> )
+          });
         } else {
-             toast({
-                title: 'Failed to Save Update',
-                description: sheetResult.message,
-                variant: 'destructive',
-            });
+          toast({
+            title: 'Failed to Save Update',
+            description: sheetResult.message,
+            variant: 'destructive',
+          });
         }
-
+  
         const finalUpdate = { participantName: currentParticipant, transcription: transcript };
         setProcessedUpdates(prev => [...prev, finalUpdate]);
       }
@@ -181,45 +180,36 @@ export default function StandupPage() {
         variant: 'destructive',
       });
     } finally {
-        const nextIndex = currentUserIndex + 1;
-        let textToSay = '';
+      const nextIndex = currentUserIndex + 1;
+      let textToSay = '';
+      if (nextIndex >= participants.length) {
+        textToSay = "That's everyone! Great standup, team.";
+      } else {
+        const nextParticipant = participants[nextIndex];
+        const actionText = transcript.trim().length === 0 ? `Okay, skipping ${currentParticipant}.` : `Thank you, ${currentParticipant}.`;
+        textToSay = `${actionText} Next up is ${nextParticipant}. What did you do, what's next, and are there any blockers?`;
+      }
+  
+      const { audio } = await textToSpeech(textToSay);
+  
+      playAudio(audio, () => {
         if (nextIndex >= participants.length) {
-            textToSay = "That's everyone! Great standup, team.";
+          setScrumState('finished');
+          fetchSummary();
         } else {
-            const nextParticipant = participants[nextIndex];
-            const actionText = transcript.trim().length === 0 ? `Okay, skipping ${currentParticipant}.` : `Thank you, ${currentParticipant}.`;
-            textToSay = `${actionText} Next up is ${nextParticipant}. What did you do, what's next, and are there any blockers?`;
+          setCurrentUserIndex(nextIndex);
+          setTypedUpdate('');
+          setScrumState('listening'); // This will trigger the useEffect to start listening again
         }
-        
-        const { audio } = await textToSpeech(textToSay);
-        
-        playAudio(audio, () => {
-            if (nextIndex >= participants.length) {
-                setScrumState('finished');
-                fetchSummary(); // Refresh summary at the end
-            } else {
-                setCurrentUserIndex(nextIndex);
-                // We need to restart listening which is handled by this dependency chain.
-                // A better approach might be to call startListening directly, but let's see if this works.
-                // Re-enabling processing for the next person
-                processingRef.current = false; 
-                setLiveTranscript('');
-                setTypedUpdate('');
-                finalTranscriptRef.current = '';
-                setScrumState('listening');
-            }
-        });
+      });
     }
-  }, [currentParticipant, toast, currentUserIndex, participants, playAudio, fetchSummary]);
-
+  }, [currentParticipant, toast, currentUserIndex, participants, playAudio, fetchSummary, typedUpdate]);
 
   const startListening = useCallback(() => {
     if (!recognitionRef.current || scrumState === 'listening') return;
     
     processingRef.current = false;
-    finalTranscriptRef.current = '';
-    setLiveTranscript('');
-    setTypedUpdate(''); // Clear typed update as well
+    setTypedUpdate('');
     recognitionRef.current.start();
     setScrumState('listening');
     
@@ -229,44 +219,41 @@ export default function StandupPage() {
         setTimeLeft(prev => {
             if (prev <= 1) {
                 if (timerRef.current) clearInterval(timerRef.current);
-                // Directly process the transcript on timeout
-                processTranscript(finalTranscriptRef.current || liveTranscript);
+                handleNextPerson(false);
                 return 0;
             }
             return prev - 1;
         });
     }, 1000);
-  }, [scrumState, processTranscript, liveTranscript]);
+  }, [scrumState, handleNextPerson]);
 
   useEffect(() => {
-    // This effect ensures that when the state is set back to 'listening' after an update, we actually start listening.
     if (scrumState === 'listening' && recognitionRef.current) {
-        // A check to see if recognition is actually running.
-        // The API lacks a direct status check, so we re-initiate startListening.
         startListening();
     }
   }, [scrumState, startListening]);
 
-
-  const handleNextPerson = useCallback(async (isSkip = false) => {
-      const transcriptToProcess = isSkip ? '' : (finalTranscriptRef.current || liveTranscript);
-      processTranscript(transcriptToProcess);
-  }, [liveTranscript, processTranscript]);
-  
-  
   const stopListening = useCallback(() => {
     if (recognitionRef.current) {
-      recognitionRef.current.stop(); // This will trigger onend, which calls processTranscript
+      recognitionRef.current.stop();
     }
-  }, []);
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+    }
+    if (scrumState === 'listening') {
+      handleNextPerson(false);
+    }
+  }, [scrumState, handleNextPerson]);
 
   const handleTypedSubmit = () => {
     if (!typedUpdate.trim()) return;
     if (recognitionRef.current) {
-        recognitionRef.current.stop(); // Stop listening
+        recognitionRef.current.stop();
     }
-    // Directly process typed update
-    processTranscript(typedUpdate);
+    if (timerRef.current) {
+        clearInterval(timerRef.current);
+    }
+    handleNextPerson(false);
   };
 
   const handleAsyncSubmit = async (e: React.FormEvent) => {
@@ -278,7 +265,6 @@ export default function StandupPage() {
 
     setIsSubmittingAsync(true);
     try {
-      // No AI processing, send directly to sheet
       const sheetResult = await addStandupUpdateToSheet({
         name: asyncUpdateName,
         update: asyncUpdateText,
@@ -293,7 +279,7 @@ export default function StandupPage() {
         });
         setAsyncUpdateName('');
         setAsyncUpdateText('');
-        fetchSummary(); // Refresh summary after submission
+        fetchSummary();
       } else {
         toast({
           title: 'Submission Failed',
@@ -322,25 +308,23 @@ export default function StandupPage() {
           recognition.interimResults = true;
           recognition.lang = 'en-US';
 
+          let finalTranscript = '';
           recognition.onresult = (event: SpeechRecognitionEvent) => {
               let interimTranscript = '';
-              let finalSinceLastResult = '';
               for (let i = event.resultIndex; i < event.results.length; ++i) {
                   if (event.results[i].isFinal) {
-                      finalSinceLastResult += event.results[i][0].transcript + ' ';
+                      finalTranscript += event.results[i][0].transcript + ' ';
                   } else {
                       interimTranscript += event.results[i][0].transcript;
                   }
               }
-              if (finalSinceLastResult) {
-                finalTranscriptRef.current += finalSinceLastResult;
-              }
-              setLiveTranscript(finalTranscriptRef.current + interimTranscript);
+              setTypedUpdate(finalTranscript + interimTranscript);
           };
 
           recognition.onend = () => {
-             if (!processingRef.current && scrumState === 'listening') {
-                 processTranscript(finalTranscriptRef.current || liveTranscript);
+             finalTranscript = '';
+             if (scrumState === 'listening' && !processingRef.current) {
+                // User stopped talking, but timer is still running
              }
           };
 
@@ -348,13 +332,12 @@ export default function StandupPage() {
               if (event.error !== 'no-speech' && event.error !== 'aborted') {
                   toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
               }
-              if (!processingRef.current) {
-                processTranscript(''); 
+              if (scrumState === 'listening' && !processingRef.current) {
+                handleNextPerson(true);
               }
           };
       }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); 
+  }, [scrumState, toast, handleNextPerson]);
 
 
   const startStandup = async () => {
@@ -371,7 +354,7 @@ export default function StandupPage() {
         setCurrentUserIndex(0);
         
         playAudio(result.welcomeAudio, () => {
-            startListening();
+            setScrumState('listening');
         });
 
     } catch (e) {
@@ -439,33 +422,29 @@ export default function StandupPage() {
                                 {scrumState === 'listening' ? <Mic className="h-6 w-6 text-destructive animate-pulse" /> : <Loader2 className="h-6 w-6 animate-spin" />}
                                 <span>{scrumState.charAt(0).toUpperCase() + scrumState.slice(1)}...</span>
                             </div>
-                             {liveTranscript && (
-                                <p className="text-sm text-center text-muted-foreground p-2 bg-background/50 rounded-md max-h-24 overflow-y-auto">{liveTranscript}</p>
-                            )}
 
-                            {scrumState === 'listening' && (
-                                <div className="w-full space-y-2 pt-2">
-                                    <Label htmlFor="typed-update">Or type your update</Label>
-                                    <div className="relative">
-                                        <Textarea
-                                            id="typed-update"
-                                            placeholder={`Type update for ${currentParticipant}...`}
-                                            value={typedUpdate}
-                                            onChange={(e) => setTypedUpdate(e.target.value)}
-                                            rows={3}
-                                            className="pr-12"
-                                        />
-                                        <Button
-                                            size="icon"
-                                            className="absolute right-2 top-1/2 -translate-y-1/2"
-                                            onClick={handleTypedSubmit}
-                                            disabled={!typedUpdate.trim()}
-                                        >
-                                            <Send className="h-5 w-5" />
-                                        </Button>
-                                    </div>
+                            <div className="w-full space-y-2 pt-2">
+                                <Label htmlFor="typed-update">Or type your update</Label>
+                                <div className="relative">
+                                    <Textarea
+                                        id="typed-update"
+                                        placeholder={`Update for ${currentParticipant}...`}
+                                        value={typedUpdate}
+                                        onChange={(e) => setTypedUpdate(e.target.value)}
+                                        rows={4}
+                                        className="pr-12"
+                                        disabled={scrumState !== 'listening'}
+                                    />
+                                    <Button
+                                        size="icon"
+                                        className="absolute right-2 top-1/2 -translate-y-1/2"
+                                        onClick={handleTypedSubmit}
+                                        disabled={!typedUpdate.trim() || scrumState !== 'listening'}
+                                    >
+                                        <Send className="h-5 w-5" />
+                                    </Button>
                                 </div>
-                            )}
+                            </div>
 
                             <div className="flex gap-4 pt-4">
                                 <Button onClick={() => handleNextPerson(true)} variant="outline" disabled={scrumState !== 'listening'}><SkipForward className="mr-2" />Skip / Next</Button>
