@@ -21,6 +21,10 @@ import { addStandupUpdateToSheet } from '@/ai/flows/add-standup-update-to-sheet'
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
+import { getStandupSummary } from '@/ai/flows/get-standup-summary';
+import type { StandupEntry } from '@/ai/flows/get-standup-summary';
+import { StandupSummary } from '@/components/standup-summary';
+
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
 const COUNTDOWN_SECONDS = 30;
@@ -40,6 +44,8 @@ export default function StandupPage() {
 
   const [assignees, setAssignees] = useState<JiraAssignee[]>([]);
   const [isLoadingAssignees, setIsLoadingAssignees] = useState(true);
+  const [summaryData, setSummaryData] = useState<StandupEntry[]>([]);
+  const [isLoadingSummary, setIsLoadingSummary] = useState(true);
 
   const [scrumState, setScrumState] = useState<ScrumState>('idle');
   const [participants, setParticipants] = useState<string[]>([]);
@@ -62,6 +68,22 @@ export default function StandupPage() {
   const { toast } = useToast();
 
   const currentParticipant = participants[currentUserIndex];
+
+  const fetchSummary = useCallback(async () => {
+    setIsLoadingSummary(true);
+    const result = await getStandupSummary();
+    if (result.summary) {
+      setSummaryData(result.summary);
+    }
+    if (result.error) {
+      toast({
+        title: 'Could not fetch standup summary',
+        description: result.error,
+        variant: 'destructive',
+      });
+    }
+    setIsLoadingSummary(false);
+  }, [toast]);
 
   useEffect(() => {
     async function fetchAssignees() {
@@ -89,7 +111,8 @@ export default function StandupPage() {
       setIsLoadingAssignees(false);
     }
     fetchAssignees();
-  }, [jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken, toast]);
+    fetchSummary();
+  }, [jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken, toast, fetchSummary]);
 
   const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
     if (audioRef.current && audioDataUri && audioDataUri.startsWith('data:audio')) {
@@ -148,12 +171,13 @@ export default function StandupPage() {
       playAudio(audio, () => {
           if (nextIndex >= participants.length) {
               setScrumState('finished');
+              fetchSummary(); // Refresh summary at the end
           } else {
               setCurrentUserIndex(nextIndex);
               startListening();
           }
       });
-  }, [currentUserIndex, participants, currentParticipant, playAudio, startListening]);
+  }, [currentUserIndex, participants, currentParticipant, playAudio, startListening, fetchSummary]);
 
   const processTranscript = useCallback(async (transcript: string) => {
     if (processingRef.current) return;
@@ -254,6 +278,7 @@ export default function StandupPage() {
         });
         setAsyncUpdateName('');
         setAsyncUpdateText('');
+        fetchSummary(); // Refresh summary after submission
       } else {
         toast({
           title: 'Submission Failed',
@@ -470,6 +495,10 @@ export default function StandupPage() {
     return (
        <div className="p-4 md:p-6 space-y-6">
             <div>
+              <CardHeader className="px-0">
+                  <CardTitle>Team Members</CardTitle>
+                  <CardDescription>These are the active members in the '{jiraProjectKey}' project.</CardDescription>
+              </CardHeader>
               {isLoadingAssignees ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                   {Array.from({ length: 12 }).map((_, i) => (
@@ -480,7 +509,7 @@ export default function StandupPage() {
                   ))}
                 </div>
               ) : assignees.length > 0 ? (
-                <ScrollArea className="h-[calc(100vh-450px)]">
+                <ScrollArea className="h-[200px]">
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-6">
                     {assignees.map((assignee) => (
                       <div key={assignee.accountId} className="flex flex-col items-center text-center gap-2">
@@ -493,7 +522,7 @@ export default function StandupPage() {
                   </div>
                 </ScrollArea>
               ) : (
-                <div className="flex flex-col items-center justify-center h-[calc(100vh-450px)] text-center">
+                <div className="flex flex-col items-center justify-center h-[200px] text-center">
                   <User className="h-16 w-16 text-muted-foreground" />
                   <h3 className="mt-4 text-lg font-semibold">No Assignees Found</h3>
                   <p className="mt-2 text-sm text-muted-foreground">Could not find any users with assigned tickets in the '{jiraProjectKey}' project.</p>
@@ -541,6 +570,8 @@ export default function StandupPage() {
                 </form>
               </CardContent>
             </Card>
+
+            <StandupSummary data={summaryData} isLoading={isLoadingSummary} />
         </div>
     );
   }

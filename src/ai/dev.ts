@@ -13,3 +13,4 @@ import '@/ai/flows/add-comment-to-jira-issue.ts';
 import '@/ai/flows/start-standup-flow.ts';
 import '@/ai/flows/get-jira-assignees.ts';
 import '@/ai/flows/add-standup-update-to-sheet.ts';
+import '@/ai/flows/get-standup-summary.ts';
