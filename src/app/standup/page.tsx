@@ -201,6 +201,19 @@ export default function StandupPage() {
       setScrumState('listening');
     }
   }, [scrumState]);
+  
+  const handleTypedSubmit = useCallback(() => {
+    if (scrumState !== 'listening') return;
+    if (recognitionRef.current) {
+        recognitionRef.current.stop();
+    }
+    if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+    }
+    handleNextPerson(false);
+  }, [scrumState, handleNextPerson]);
+
 
   // Dedicated effect for timer management
   useEffect(() => {
@@ -212,19 +225,7 @@ export default function StandupPage() {
         setTimeLeft(prev => {
           if (prev <= 1) {
             if (timerRef.current) clearInterval(timerRef.current);
-            // Use a callback with setScrumState to avoid stale state issues and directly handle submission
-            setScrumState(currentState => {
-              if (currentState === 'listening') {
-                if (recognitionRef.current) {
-                  recognitionRef.current.stop();
-                }
-                 // Directly call submission logic here
-                 // We must wrap handleNextPerson in a function to avoid issues with useCallback dependencies
-                 // Or we make handleTypedSubmit just call handleNextPerson
-                 handleNextPerson(false);
-              }
-              return 'processing'; // Move to processing state
-            });
+            handleTypedSubmit();
             return 0;
           }
           return prev - 1;
@@ -240,7 +241,7 @@ export default function StandupPage() {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [scrumState, handleNextPerson]);
+  }, [scrumState, handleTypedSubmit]);
 
 
   useEffect(() => {
@@ -248,20 +249,7 @@ export default function StandupPage() {
         startListening();
     }
   }, [scrumState, startListening]);
-
-  const handleTypedSubmit = () => {
-    if (scrumState !== 'listening') return;
-    if (recognitionRef.current) {
-        recognitionRef.current.stop();
-    }
-    if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-    }
-    handleNextPerson(false);
-  };
   
-
   const handleAsyncSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!asyncUpdateName.trim() || !asyncUpdateText.trim()) {
@@ -336,11 +324,11 @@ export default function StandupPage() {
                   toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
               }
               if (scrumState === 'listening') {
-                handleNextPerson(true);
+                handleTypedSubmit();
               }
           };
       }
-  }, [scrumState, toast, handleNextPerson]);
+  }, [toast, handleTypedSubmit]);
 
 
   const startStandup = async () => {
