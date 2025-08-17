@@ -96,6 +96,32 @@ export default function StandupPage() {
       
       setScrumState('processing');
       const { audio } = await textToSpeech(textToSay);
+      
+      // We define startListening inside handleNextPerson to avoid stale state issues in its closure
+      const startListening = () => {
+        if (!recognitionRef.current) return;
+        processingRef.current = false;
+        finalTranscriptRef.current = '';
+        setLiveTranscript('');
+        recognitionRef.current.start();
+        setScrumState('listening');
+        
+        setTimeLeft(COUNTDOWN_SECONDS);
+        if(timerRef.current) clearInterval(timerRef.current);
+        timerRef.current = setInterval(() => {
+            setTimeLeft(prev => {
+                if (prev <= 1) {
+                    if (timerRef.current) clearInterval(timerRef.current);
+                    
+                    if (recognitionRef.current && !processingRef.current) {
+                        recognitionRef.current.stop();
+                    }
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+      };
 
       playAudio(audio, () => {
           if (nextIndex >= participants.length) {
@@ -110,6 +136,12 @@ export default function StandupPage() {
   const processTranscript = useCallback(async (transcript: string) => {
     if (processingRef.current) return;
     processingRef.current = true;
+    
+    if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+    }
+    
     setScrumState('processing');
     try {
       if (currentParticipant && transcript.trim()) {
@@ -119,7 +151,6 @@ export default function StandupPage() {
         });
         setProcessedUpdates(prev => [...prev, structuredResult]);
 
-        // Now, send this structured data to the Google Sheet
         const sheetResult = await addStandupUpdateToSheet({
             name: structuredResult.participantName,
             update: structuredResult.update,
@@ -150,45 +181,9 @@ export default function StandupPage() {
         variant: 'destructive',
       });
     } finally {
-      handleNextPerson(false);
-      processingRef.current = false; // Reset for next person
+      handleNextPerson(transcript.trim().length === 0);
     }
   }, [currentParticipant, toast, handleNextPerson]);
-
-  const stopListening = useCallback(() => {
-    if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-    }
-    if (recognitionRef.current && (scrumState === 'listening' || scrumState === 'processing')) {
-      if (!processingRef.current) { // Prevent calling process twice
-        processTranscript(finalTranscriptRef.current || liveTranscript);
-      }
-      recognitionRef.current.stop();
-    }
-  }, [liveTranscript, processTranscript, scrumState]);
-
-  const startListening = useCallback(() => {
-    if (!recognitionRef.current) return;
-    processingRef.current = false;
-    finalTranscriptRef.current = '';
-    setLiveTranscript('');
-    recognitionRef.current.start();
-    setScrumState('listening');
-    
-    // Timer
-    setTimeLeft(COUNTDOWN_SECONDS);
-    timerRef.current = setInterval(() => {
-        setTimeLeft(prev => {
-            if (prev <= 1) {
-                if (timerRef.current) clearInterval(timerRef.current);
-                stopListening();
-                return 0;
-            }
-            return prev - 1;
-        });
-    }, 1000);
-  }, [stopListening]);
   
   
   useEffect(() => {
@@ -217,7 +212,10 @@ export default function StandupPage() {
           };
 
           recognition.onend = () => {
-             if (scrumState === 'listening' && !processingRef.current) {
+             // This is the key change: we check the processingRef guard here.
+             // If processTranscript has already been called by the timer, this does nothing.
+             // If the user stops speaking naturally, this will trigger the processing.
+             if (!processingRef.current) {
                  processTranscript(finalTranscriptRef.current || liveTranscript);
              }
           };
@@ -226,12 +224,13 @@ export default function StandupPage() {
               if (event.error !== 'no-speech' && event.error !== 'aborted') {
                   toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
               }
-              if (scrumState === 'listening') {
-                stopListening();
+              if (!processingRef.current) {
+                processTranscript(''); // process with an empty transcript to skip to the next person
               }
           };
       }
-  }, [scrumState, toast, stopListening, liveTranscript, processTranscript]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run only once on mount to initialize
 
 
   const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
@@ -261,6 +260,31 @@ export default function StandupPage() {
         setParticipants(result.participants);
         setCurrentUserIndex(0);
         
+        const startListening = () => {
+          if (!recognitionRef.current) return;
+          processingRef.current = false;
+          finalTranscriptRef.current = '';
+          setLiveTranscript('');
+          recognitionRef.current.start();
+          setScrumState('listening');
+          
+          setTimeLeft(COUNTDOWN_SECONDS);
+          if(timerRef.current) clearInterval(timerRef.current);
+          timerRef.current = setInterval(() => {
+              setTimeLeft(prev => {
+                  if (prev <= 1) {
+                      if (timerRef.current) clearInterval(timerRef.current);
+                      // Timer expires, stop recognition and process whatever we have.
+                      if (recognitionRef.current) {
+                        recognitionRef.current.stop();
+                      }
+                      return 0;
+                  }
+                  return prev - 1;
+              });
+          }, 1000);
+        };
+
         playAudio(result.welcomeAudio, () => {
             startListening();
         });
@@ -273,8 +297,12 @@ export default function StandupPage() {
   }
 
   const endStandup = () => {
-    if (scrumState === 'listening') {
-      stopListening();
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (recognitionRef.current) {
+      recognitionRef.current.abort();
     }
     setScrumState('idle');
     setParticipants([]);
