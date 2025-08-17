@@ -13,7 +13,7 @@ import { useLocalStorage } from '@/hooks/use-local-storage';
 import type { JiraAssignee } from '@/lib/types';
 import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
-import React, 'useState', useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { CountdownCircle } from '@/components/countdown-circle';
 import { processStandupUpdate } from '@/ai/flows/process-standup-update';
 import { Badge } from '@/components/ui/badge';
