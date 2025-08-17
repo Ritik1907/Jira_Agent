@@ -13,6 +13,8 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { getJiraAssignees } from './get-jira-assignees';
 import type { GetJiraAssigneesInput } from './get-jira-assignees';
+import { GetJiraAssigneesInputSchema } from './get-jira-assignees';
+
 
 // Schemas
 const ProcessStandupUpdateInputSchema = z.object({
