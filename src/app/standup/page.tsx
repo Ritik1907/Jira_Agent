@@ -82,6 +82,20 @@ export default function StandupPage() {
     fetchAssignees();
   }, [jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken, toast]);
 
+  const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
+    if (audioRef.current && audioDataUri && audioDataUri.startsWith('data:audio')) {
+      setScrumState('speaking');
+      audioRef.current.src = audioDataUri;
+      audioRef.current.play().catch(e => {
+        console.error("Audio play failed:", e);
+        onEndCallback();
+      });
+      audioRef.current.onended = onEndCallback;
+    } else {
+        onEndCallback();
+    }
+  }, []);
+
   const handleNextPerson = useCallback(async (isSkip = false) => {
       const nextIndex = currentUserIndex + 1;
 
@@ -98,7 +112,7 @@ export default function StandupPage() {
       const { audio } = await textToSpeech(textToSay);
       
       const startListening = () => {
-        if (!recognitionRef.current) return;
+        if (!recognitionRef.current || scrumState === 'listening') return;
         processingRef.current = false;
         finalTranscriptRef.current = '';
         setLiveTranscript('');
@@ -129,17 +143,7 @@ export default function StandupPage() {
               startListening();
           }
       });
-  }, [currentUserIndex, participants, currentParticipant]);
-
-  const stopListening = useCallback(() => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-    }
-    // Directly process transcript if listening was active to avoid getting stuck
-    if (scrumState === 'listening' && !processingRef.current) {
-      processTranscript(finalTranscriptRef.current || liveTranscript);
-    }
-  }, [scrumState, liveTranscript]);
+  }, [currentUserIndex, participants, currentParticipant, playAudio, scrumState]);
 
   const processTranscript = useCallback(async (transcript: string) => {
     if (processingRef.current) return;
@@ -193,6 +197,15 @@ export default function StandupPage() {
     }
   }, [currentParticipant, toast, handleNextPerson]);
   
+  const stopListening = useCallback(() => {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+    }
+    // Directly process transcript if listening was active to avoid getting stuck
+    if (scrumState === 'listening' && !processingRef.current) {
+      processTranscript(finalTranscriptRef.current || liveTranscript);
+    }
+  }, [scrumState, liveTranscript, processTranscript]);
   
   useEffect(() => {
       if (typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
@@ -220,7 +233,7 @@ export default function StandupPage() {
           };
 
           recognition.onend = () => {
-             if (!processingRef.current) {
+             if (!processingRef.current && scrumState === 'listening') {
                  processTranscript(finalTranscriptRef.current || liveTranscript);
              }
           };
@@ -238,20 +251,6 @@ export default function StandupPage() {
   }, []); 
 
 
-  const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
-    if (audioRef.current && audioDataUri && audioDataUri.startsWith('data:audio')) {
-      setScrumState('speaking');
-      audioRef.current.src = audioDataUri;
-      audioRef.current.play().catch(e => {
-        console.error("Audio play failed:", e);
-        onEndCallback();
-      });
-      audioRef.current.onended = onEndCallback;
-    } else {
-        onEndCallback();
-    }
-  }, []);
-
   const startStandup = async () => {
     setScrumState('starting');
     setProcessedUpdates([]);
@@ -266,7 +265,7 @@ export default function StandupPage() {
         setCurrentUserIndex(0);
         
         const startListening = () => {
-          if (!recognitionRef.current) return;
+          if (!recognitionRef.current || scrumState === 'listening') return;
           processingRef.current = false;
           finalTranscriptRef.current = '';
           setLiveTranscript('');
@@ -280,7 +279,7 @@ export default function StandupPage() {
                   if (prev <= 1) {
                       if (timerRef.current) clearInterval(timerRef.current);
                       if (recognitionRef.current && scrumState === 'listening' && !processingRef.current) {
-                        recognitionRef.current.stop();
+                        stopListening();
                       }
                       return 0;
                   }
