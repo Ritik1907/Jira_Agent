@@ -24,7 +24,6 @@ const ProcessStandupUpdateOutputSchema = z.object({
   update: z.string().describe("A summary of what the user worked on and plans to work on."),
   blocker: z.string().describe("Any blockers the user mentioned. Should be 'None' if no blockers are mentioned."),
   mentionedKeys: z.array(z.string()).optional().describe('A list of any Jira issue keys (e.g., "PROJ-123") mentioned in the transcript.'),
-  transcription: z.string(), // Keep the original transcript
 });
 export type ProcessStandupUpdateOutput = z.infer<typeof ProcessStandupUpdateOutputSchema>;
 
@@ -72,7 +71,6 @@ const processStandupUpdateFlow = ai.defineFlow(
             update: output.update,
             blocker: output.blocker,
             mentionedKeys: output.mentionedKeys,
-            transcription: input.updateText,
         };
 
     } catch (e) {
@@ -84,7 +82,6 @@ const processStandupUpdateFlow = ai.defineFlow(
             participantName: input.participantName,
             update: `(AI summary failed: ${errorMessage})`,
             blocker: 'Unknown',
-            transcription: input.updateText,
             mentionedKeys: [],
         };
     }
@@ -96,5 +93,3 @@ const processStandupUpdateFlow = ai.defineFlow(
 export async function processStandupUpdate(input: ProcessStandupUpdateInput): Promise<ProcessStandupUpdateOutput> {
   return processStandupUpdateFlow(input);
 }
-
-    

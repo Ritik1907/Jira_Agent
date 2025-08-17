@@ -10,7 +10,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
-import type { JiraAssignee } from '@/lib/types';
+import type { JiraAssignee, JiraIssue } from '@/lib/types';
 import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, CheckCircle2, Send, User } from 'lucide-react';
 import Link from 'next/link';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -22,6 +22,8 @@ import { Input } from '@/components/ui/input';
 import { getStandupSummary } from '@/ai/flows/get-standup-summary';
 import type { StandupEntry } from '@/ai/flows/get-standup-summary';
 import { StandupSummary } from '@/components/standup-summary';
+import { processStandupUpdate } from '@/ai/flows/process-standup-update';
+import { searchJira } from '@/lib/actions';
 
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
@@ -30,6 +32,7 @@ const COUNTDOWN_SECONDS = 30;
 interface ProcessedUpdate {
     participantName: string;
     transcription: string;
+    mentionedIssues?: JiraIssue[];
 }
 
 export default function StandupPage() {
@@ -129,70 +132,88 @@ export default function StandupPage() {
   }, []);
   
   const handleNextPerson = useCallback(async (isSkip = false) => {
-      if (scrumState === 'processing') return;
+    if (scrumState === 'processing') return;
 
-      setScrumState('processing');
+    setScrumState('processing');
+    const transcript = isSkip ? '' : typedUpdate;
 
-      const transcript = isSkip ? '' : typedUpdate;
+    try {
+        if (currentParticipant && transcript.trim()) {
+            const aiResult = await processStandupUpdate({
+                participantName: currentParticipant,
+                updateText: transcript,
+            });
 
-      try {
-          if (currentParticipant && transcript.trim()) {
-              const sheetResult = await addStandupUpdateToSheet({
-                  name: currentParticipant,
-                  update: transcript,
-                  blocker: 'N/A', // Simplified
-                  mentionedKeys: [], // Simplified
-              });
+            const sheetResult = await addStandupUpdateToSheet({
+                name: aiResult.participantName,
+                update: aiResult.update,
+                blocker: aiResult.blocker,
+                mentionedKeys: aiResult.mentionedKeys,
+            });
 
-              if (sheetResult.success) {
-                  toast({
-                      title: 'Update Saved!',
-                      description: `Successfully saved ${currentParticipant}'s update to the Google Sheet.`,
-                      action: ( <div className="p-1 rounded-full bg-green-500 text-white"><CheckCircle2 className="h-4 w-4" /></div> )
-                  });
-              } else {
-                  toast({
-                      title: 'Failed to Save Update',
-                      description: sheetResult.message,
-                      variant: 'destructive',
-                  });
-              }
-              const finalUpdate = { participantName: currentParticipant, transcription: transcript };
-              setProcessedUpdates(prev => [...prev, finalUpdate]);
-          }
-      } catch (e) {
-          const error = e instanceof Error ? e.message : 'An unknown error occurred.';
-          console.error("Error processing standup update:", e);
-          toast({
-              title: 'Update Processing Failed',
-              description: error,
-              variant: 'destructive',
-          });
-      } finally {
-          const nextIndex = currentUserIndex + 1;
-          let textToSay = '';
-          if (nextIndex >= participants.length) {
-              textToSay = "That's everyone! Great standup, team.";
-          } else {
-              const nextParticipant = participants[nextIndex];
-              const actionText = transcript.trim().length === 0 ? `Okay, skipping ${currentParticipant}.` : `Thank you, ${currentParticipant}.`;
-              textToSay = `${actionText} Next up is ${nextParticipant}. What did you do, what's next, and are there any blockers?`;
-          }
+            if (sheetResult.success) {
+                toast({
+                    title: 'Update Saved!',
+                    description: `Successfully saved ${currentParticipant}'s update to the Google Sheet.`,
+                    action: ( <div className="p-1 rounded-full bg-green-500 text-white"><CheckCircle2 className="h-4 w-4" /></div> )
+                });
+            } else {
+                toast({
+                    title: 'Failed to Save Update',
+                    description: sheetResult.message,
+                    variant: 'destructive',
+                });
+            }
+            
+            let mentionedIssues: JiraIssue[] = [];
+            if (aiResult.mentionedKeys && aiResult.mentionedKeys.length > 0) {
+                const jql = `key in (${aiResult.mentionedKeys.join(',')})`;
+                const issuesResult = await searchJira({ jql, jiraUrl, jiraEmail, jiraApiToken });
+                if (!('error' in issuesResult)) {
+                    mentionedIssues = issuesResult;
+                }
+            }
+            
+            const finalUpdate: ProcessedUpdate = { 
+                participantName: currentParticipant, 
+                transcription: aiResult.update, // Use the summary
+                mentionedIssues 
+            };
+            setProcessedUpdates(prev => [...prev, finalUpdate]);
+        }
+    } catch (e) {
+        const error = e instanceof Error ? e.message : 'An unknown error occurred.';
+        console.error("Error processing standup update:", e);
+        toast({
+            title: 'Update Processing Failed',
+            description: error,
+            variant: 'destructive',
+        });
+    } finally {
+        const nextIndex = currentUserIndex + 1;
+        let textToSay = '';
+        if (nextIndex >= participants.length) {
+            textToSay = "That's everyone! Great standup, team.";
+        } else {
+            const nextParticipant = participants[nextIndex];
+            const actionText = transcript.trim().length === 0 ? `Okay, skipping ${currentParticipant}.` : `Thank you, ${currentParticipant}.`;
+            textToSay = `${actionText} Next up is ${nextParticipant}. What did you do, what's next, and are there any blockers?`;
+        }
 
-          const { audio } = await textToSpeech(textToSay);
+        const { audio } = await textToSpeech(textToSay);
 
-          playAudio(audio, () => {
-              if (nextIndex >= participants.length) {
-                  setScrumState('finished');
-                  fetchSummary();
-              } else {
-                  setCurrentUserIndex(nextIndex);
-                  setTypedUpdate('');
-                  setScrumState('listening');
-              }
-          });
-      }
-  }, [currentParticipant, toast, currentUserIndex, participants, playAudio, fetchSummary, typedUpdate, scrumState]);
+        playAudio(audio, () => {
+            if (nextIndex >= participants.length) {
+                setScrumState('finished');
+                fetchSummary();
+            } else {
+                setCurrentUserIndex(nextIndex);
+                setTypedUpdate('');
+                setScrumState('listening');
+            }
+        });
+    }
+  }, [currentParticipant, toast, currentUserIndex, participants, playAudio, fetchSummary, typedUpdate, scrumState, jiraUrl, jiraEmail, jiraApiToken]);
 
    
   const handleTypedSubmit = useCallback(() => {
@@ -200,76 +221,64 @@ export default function StandupPage() {
     if (recognitionRef.current) {
         recognitionRef.current.stop();
     }
-    if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-    }
     handleNextPerson(false);
   }, [scrumState, handleNextPerson]);
 
   useEffect(() => {
-    if (timeLeft === 0) {
-      handleTypedSubmit();
-    }
-  }, [timeLeft, handleTypedSubmit]);
-
-  // Dedicated effect for timer management
-  useEffect(() => {
+    let timer: NodeJS.Timeout | null = null;
     if (scrumState === 'listening') {
       setTimeLeft(COUNTDOWN_SECONDS);
-      if (timerRef.current) clearInterval(timerRef.current);
-      
-      timerRef.current = setInterval(() => {
-        setTimeLeft(prev => (prev > 0 ? prev - 1 : 0));
+      timer = setInterval(() => {
+        setTimeLeft(prev => prev > 0 ? prev - 1 : 0);
       }, 1000);
-    } else {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
     }
-    // Cleanup timer on unmount or when state changes away from 'listening'
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+      if (timer) clearInterval(timer);
     };
   }, [scrumState]);
 
+  useEffect(() => {
+    if (timeLeft === 0 && scrumState === 'listening') {
+      handleTypedSubmit();
+    }
+  }, [timeLeft, scrumState, handleTypedSubmit]);
+
 
   useEffect(() => {
-      if (typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
-          const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-          recognitionRef.current = new SpeechRecognition();
-          const recognition = recognitionRef.current;
-          recognition.continuous = true;
-          recognition.interimResults = true;
-          recognition.lang = 'en-US';
+    if (typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        recognitionRef.current = new SpeechRecognition();
+        const recognition = recognitionRef.current;
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
 
-          let finalTranscript = '';
-          recognition.onresult = (event: SpeechRecognitionEvent) => {
-              let interimTranscript = '';
-              for (let i = event.resultIndex; i < event.results.length; ++i) {
-                  if (event.results[i].isFinal) {
-                      finalTranscript += event.results[i][0].transcript + ' ';
-                  } else {
-                      interimTranscript += event.results[i][0].transcript;
-                  }
-              }
-              setTypedUpdate(finalTranscript + interimTranscript);
-          };
+        let finalTranscript = '';
+        recognition.onresult = (event: SpeechRecognitionEvent) => {
+            let interimTranscript = '';
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+                if (event.results[i].isFinal) {
+                    finalTranscript += event.results[i][0].transcript + ' ';
+                } else {
+                    interimTranscript += event.results[i][0].transcript;
+                }
+            }
+            setTypedUpdate(finalTranscript + interimTranscript);
+        };
 
-          recognition.onend = () => {
-             finalTranscript = '';
-          };
+        recognition.onend = () => {
+           finalTranscript = '';
+        };
 
-          recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-              if (event.error !== 'no-speech' && event.error !== 'aborted') {
-                  toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
-              }
-              if (scrumState === 'listening') {
-                handleTypedSubmit();
-              }
-          };
-      }
+        recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+            if (event.error !== 'no-speech' && event.error !== 'aborted') {
+                toast({ title: 'Speech Recognition Error', description: event.error, variant: 'destructive' });
+            }
+            if (scrumState === 'listening') {
+              handleTypedSubmit();
+            }
+        };
+    }
   }, [toast, handleTypedSubmit, scrumState]);
   
   useEffect(() => {
@@ -288,11 +297,16 @@ export default function StandupPage() {
 
     setIsSubmittingAsync(true);
     try {
+      const aiResult = await processStandupUpdate({
+        participantName: asyncUpdateName,
+        updateText: asyncUpdateText,
+      });
+
       const sheetResult = await addStandupUpdateToSheet({
-        name: asyncUpdateName,
-        update: asyncUpdateText,
-        blocker: 'N/A',
-        mentionedKeys: [],
+        name: aiResult.participantName,
+        update: aiResult.update,
+        blocker: aiResult.blocker,
+        mentionedKeys: aiResult.mentionedKeys,
       });
 
       if (sheetResult.success) {
@@ -446,7 +460,7 @@ export default function StandupPage() {
              <Card>
                 <CardHeader>
                     <CardTitle>Today's Updates ({processedUpdates.length})</CardTitle>
-                    <CardDescription>Raw transcripts saved to your spreadsheet.</CardDescription>
+                    <CardDescription>AI-generated summaries of today's updates.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <ScrollArea className="h-[380px]">
@@ -458,6 +472,26 @@ export default function StandupPage() {
                                     <div key={index} className="space-y-2 p-3 rounded-lg bg-muted/50 relative group">
                                         <p className="font-semibold text-sm">{update.participantName}</p>
                                         <p className="text-sm text-foreground/90">{update.transcription}</p>
+                                        {update.mentionedIssues && update.mentionedIssues.length > 0 && (
+                                            <div className="border-t mt-2 pt-2">
+                                                <p className="text-xs font-semibold text-muted-foreground mb-1">Mentioned Tickets:</p>
+                                                <div className="flex flex-wrap gap-1">
+                                                    {update.mentionedIssues.map(issue => (
+                                                        <a 
+                                                            key={issue.key}
+                                                            href={`${jiraUrl}/browse/${issue.key}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                        >
+                                                            <Badge variant="outline" className="hover:bg-accent">
+                                                                <Ticket className="h-3 w-3 mr-1"/>
+                                                                {issue.key}
+                                                            </Badge>
+                                                        </a>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 ))
                             )}
