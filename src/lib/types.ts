@@ -26,13 +26,12 @@ export interface ChatMessage {
   timestamp?: any;
 }
 
-// This type is now unused as we are not storing updates in Firestore anymore.
-// It can be removed or kept for future reference.
 export interface StandupUpdate {
   id?: string;
   participantName: string;
-  summary?: string;
+  update: string;
+  blocker: string;
   transcription: string;
-  mentionedKeys?: string[];
+  mentionedIssues?: JiraIssue[];
   timestamp: any;
 }

@@ -23,6 +23,7 @@ const ProcessStandupUpdateOutputSchema = z.object({
   participantName: z.string(),
   update: z.string().describe("A summary of what the user worked on and plans to work on."),
   blocker: z.string().describe("Any blockers the user mentioned. Should be 'None' if no blockers are mentioned."),
+  mentionedKeys: z.array(z.string()).optional().describe('A list of any Jira issue keys (e.g., "PROJ-123") mentioned in the transcript.'),
   transcription: z.string(), // Keep the original transcript
 });
 export type ProcessStandupUpdateOutput = z.infer<typeof ProcessStandupUpdateOutputSchema>;
@@ -34,6 +35,7 @@ const standupSummaryPrompt = ai.definePrompt({
     output: { schema: z.object({
         update: z.string(),
         blocker: z.string(),
+        mentionedKeys: z.array(z.string()).optional(),
     })},
     prompt: `You are an expert at summarizing daily standup meetings.
     Analyze the following transcript from a team member.
@@ -44,6 +46,7 @@ const standupSummaryPrompt = ai.definePrompt({
     **Your Task:**
     1.  Create a concise summary of their update (what they did, what they are doing).
     2.  Identify any blockers or impediments they mentioned. If they don't mention any, explicitly state 'None'.
+    3.  Extract any Jira issue keys mentioned in the text. A Jira key is typically one or more uppercase letters, a hyphen, and a number (e.g., PHOENIX-123, RIT-5, JIRA-999). Return these as a list of strings. If none are found, return an empty list or omit the field.
     `,
 });
 
@@ -68,6 +71,7 @@ const processStandupUpdateFlow = ai.defineFlow(
             participantName: input.participantName,
             update: output.update,
             blocker: output.blocker,
+            mentionedKeys: output.mentionedKeys,
             transcription: input.updateText,
         };
 

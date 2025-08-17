@@ -10,8 +10,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
-import type { JiraAssignee } from '@/lib/types';
-import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, AlertTriangle, CheckCircle2, Send } from 'lucide-react';
+import type { JiraAssignee, JiraIssue } from '@/lib/types';
+import { ArrowLeft, Loader2, Mic, Play, SkipForward, Square, User, AlertTriangle, CheckCircle2, Send, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { CountdownCircle } from '@/components/countdown-circle';
@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { getStandupSummary } from '@/ai/flows/get-standup-summary';
 import type { StandupEntry } from '@/ai/flows/get-standup-summary';
 import { StandupSummary } from '@/components/standup-summary';
+import { searchJira } from '@/lib/actions';
 
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
@@ -34,13 +35,14 @@ interface ProcessedUpdate {
     update: string;
     blocker: string;
     transcription: string;
+    mentionedIssues?: JiraIssue[];
 }
 
 export default function StandupPage() {
   const [jiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
   const [jiraEmail] = useLocalStorage('jiraEmail', '');
   const [jiraApiToken] = useLocalStorage('jiraApiToken', '');
-  const [jiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
+  const [jiraProjectKey, setJiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
   const [isMounted, setIsMounted] = useState(false);
 
   const [assignees, setAssignees] = useState<JiraAssignee[]>([]);
@@ -115,9 +117,11 @@ export default function StandupPage() {
       }
       setIsLoadingAssignees(false);
     }
-    fetchAssignees();
-    fetchSummary();
-  }, [jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken, toast, fetchSummary]);
+    if (isMounted) {
+      fetchAssignees();
+      fetchSummary();
+    }
+  }, [isMounted, jiraProjectKey, jiraUrl, jiraEmail, jiraApiToken, toast, fetchSummary]);
 
   const playAudio = useCallback((audioDataUri: string, onEndCallback: () => void = () => {}) => {
     if (audioRef.current && audioDataUri && audioDataUri.startsWith('data:audio')) {
@@ -200,7 +204,22 @@ export default function StandupPage() {
           participantName: currentParticipant,
           updateText: transcript,
         });
-        setProcessedUpdates(prev => [...prev, structuredResult]);
+
+        let mentionedIssues: JiraIssue[] = [];
+        if (structuredResult.mentionedKeys && structuredResult.mentionedKeys.length > 0) {
+            const issuesResult = await searchJira({
+                jql: `issueKey in (${structuredResult.mentionedKeys.join(',')})`,
+                jiraUrl,
+                jiraEmail,
+                jiraApiToken,
+            });
+            if (!('error' in issuesResult)) {
+                mentionedIssues = issuesResult;
+            }
+        }
+        
+        const finalUpdate = { ...structuredResult, mentionedIssues };
+        setProcessedUpdates(prev => [...prev, finalUpdate]);
 
         // NOW, send the structured data to the sheet
         const sheetResult = await addStandupUpdateToSheet({
@@ -234,7 +253,7 @@ export default function StandupPage() {
     } finally {
       handleNextPerson(transcript.trim().length === 0);
     }
-  }, [currentParticipant, toast, handleNextPerson]);
+  }, [currentParticipant, toast, handleNextPerson, jiraUrl, jiraEmail, jiraApiToken]);
   
   const stopListening = useCallback(() => {
     if (recognitionRef.current) {
@@ -496,6 +515,26 @@ export default function StandupPage() {
                                                 </Badge>
                                             )}
                                         </div>
+                                        {update.mentionedIssues && update.mentionedIssues.length > 0 && (
+                                            <div className="pt-2">
+                                                <p className="text-xs font-semibold mb-1">Mentioned Tickets:</p>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {update.mentionedIssues.map(issue => (
+                                                        <a 
+                                                            key={issue.key}
+                                                            href={`${jiraUrl}/browse/${issue.key}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                        >
+                                                            <Badge variant="outline" className="hover:bg-accent">
+                                                                <Ticket className="h-3 w-3 mr-1"/>
+                                                                {issue.key}
+                                                            </Badge>
+                                                        </a>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 ))
                             )}
