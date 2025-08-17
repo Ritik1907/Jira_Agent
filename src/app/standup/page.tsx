@@ -24,6 +24,8 @@ import type { StandupEntry } from '@/ai/flows/get-standup-summary';
 import { StandupSummary } from '@/components/standup-summary';
 import { processStandupUpdate } from '@/ai/flows/process-standup-update';
 import { searchJira } from '@/lib/actions';
+import { Badge } from '@/components/ui/badge';
+import { Ticket } from 'lucide-react';
 
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
@@ -39,7 +41,7 @@ export default function StandupPage() {
   const [jiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
   const [jiraEmail] = useLocalStorage('jiraEmail', '');
   const [jiraApiToken] = useLocalStorage('jiraApiToken', '');
-  const [jiraProjectKey, setJiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
+  const [jiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
   const [isMounted, setIsMounted] = useState(false);
 
   const [assignees, setAssignees] = useState<JiraAssignee[]>([]);
@@ -225,23 +227,27 @@ export default function StandupPage() {
   }, [scrumState, handleNextPerson]);
 
   useEffect(() => {
-    let timer: NodeJS.Timeout | null = null;
-    if (scrumState === 'listening') {
-      setTimeLeft(COUNTDOWN_SECONDS);
-      timer = setInterval(() => {
-        setTimeLeft(prev => prev > 0 ? prev - 1 : 0);
-      }, 1000);
-    }
-    return () => {
-      if (timer) clearInterval(timer);
-    };
-  }, [scrumState]);
-
-  useEffect(() => {
-    if (timeLeft === 0 && scrumState === 'listening') {
+    if (timeLeft === 0) {
       handleTypedSubmit();
     }
-  }, [timeLeft, scrumState, handleTypedSubmit]);
+  }, [timeLeft, handleTypedSubmit]);
+
+  useEffect(() => {
+    if (scrumState === 'listening') {
+      setTimeLeft(COUNTDOWN_SECONDS); // Reset timer
+      timerRef.current = setInterval(() => {
+        setTimeLeft(prev => prev > 0 ? prev - 1 : 0);
+      }, 1000);
+    } else {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [scrumState]);
 
 
   useEffect(() => {
@@ -279,7 +285,7 @@ export default function StandupPage() {
             }
         };
     }
-  }, [toast, handleTypedSubmit, scrumState]);
+  }, [toast, handleTypedSubmit]);
   
   useEffect(() => {
     if (scrumState === 'listening' && recognitionRef.current) {
