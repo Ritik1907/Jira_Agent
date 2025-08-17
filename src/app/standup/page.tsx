@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { addStandupUpdateToSheet } from '@/ai/flows/add-standup-update-to-sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 
 type ScrumState = 'idle' | 'starting' | 'listening' | 'processing' | 'finished' | 'speaking';
 const COUNTDOWN_SECONDS = 30;
@@ -47,6 +48,11 @@ export default function StandupPage() {
   const [timeLeft, setTimeLeft] = useState(COUNTDOWN_SECONDS);
   const [liveTranscript, setLiveTranscript] = useState('');
   const [typedUpdate, setTypedUpdate] = useState('');
+
+  // For the async text form
+  const [asyncUpdateName, setAsyncUpdateName] = useState('');
+  const [asyncUpdateText, setAsyncUpdateText] = useState('');
+  const [isSubmittingAsync, setIsSubmittingAsync] = useState(false);
   
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -218,6 +224,52 @@ export default function StandupPage() {
     }
     if (!processingRef.current) {
         processTranscript(typedUpdate);
+    }
+  };
+
+  const handleAsyncSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!asyncUpdateName.trim() || !asyncUpdateText.trim()) {
+      toast({ title: 'Missing Information', description: 'Please provide a name and an update.', variant: 'destructive' });
+      return;
+    }
+
+    setIsSubmittingAsync(true);
+    try {
+      const structuredResult = await processStandupUpdate({
+        participantName: asyncUpdateName,
+        updateText: asyncUpdateText,
+      });
+
+      const sheetResult = await addStandupUpdateToSheet({
+        name: structuredResult.participantName,
+        update: structuredResult.update,
+        blocker: structuredResult.blocker,
+      });
+
+      if (sheetResult.success) {
+        toast({
+          title: 'Update Submitted!',
+          description: `Successfully saved update for ${asyncUpdateName}.`,
+        });
+        setAsyncUpdateName('');
+        setAsyncUpdateText('');
+      } else {
+        toast({
+          title: 'Submission Failed',
+          description: sheetResult.message,
+          variant: 'destructive',
+        });
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
+      toast({
+        title: 'Error',
+        description: errorMessage,
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSubmittingAsync(false);
     }
   };
   
@@ -416,36 +468,79 @@ export default function StandupPage() {
     }
 
     return (
-       <div className="p-4 md:p-6">
-            {isLoadingAssignees ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-                {Array.from({ length: 12 }).map((_, i) => (
-                  <div key={i} className="flex flex-col items-center gap-2">
-                    <Skeleton className="h-20 w-20 rounded-full" />
-                    <Skeleton className="h-4 w-24" />
-                  </div>
-                ))}
-              </div>
-            ) : assignees.length > 0 ? (
-              <ScrollArea className="h-[calc(100vh-200px)]">
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-6">
-                  {assignees.map((assignee) => (
-                    <div key={assignee.accountId} className="flex flex-col items-center text-center gap-2">
-                      <div className="flex h-20 w-20 items-center justify-center rounded-full bg-muted border-2 border-primary/50 text-4xl" data-ai-hint="person emoji">
-                        <span>👤</span>
-                      </div>
-                      <p className="text-sm font-medium">{assignee.displayName}</p>
+       <div className="p-4 md:p-6 space-y-6">
+            <div>
+              {isLoadingAssignees ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                  {Array.from({ length: 12 }).map((_, i) => (
+                    <div key={i} className="flex flex-col items-center gap-2">
+                      <Skeleton className="h-20 w-20 rounded-full" />
+                      <Skeleton className="h-4 w-24" />
                     </div>
                   ))}
                 </div>
-              </ScrollArea>
-            ) : (
-              <div className="flex flex-col items-center justify-center h-[calc(100vh-200px)] text-center">
-                <User className="h-16 w-16 text-muted-foreground" />
-                <h3 className="mt-4 text-lg font-semibold">No Assignees Found</h3>
-                <p className="mt-2 text-sm text-muted-foreground">Could not find any users with assigned tickets in the '{jiraProjectKey}' project.</p>
-              </div>
-            )}
+              ) : assignees.length > 0 ? (
+                <ScrollArea className="h-[calc(100vh-450px)]">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-6">
+                    {assignees.map((assignee) => (
+                      <div key={assignee.accountId} className="flex flex-col items-center text-center gap-2">
+                        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-muted border-2 border-primary/50 text-4xl" data-ai-hint="person emoji">
+                          <span>👤</span>
+                        </div>
+                        <p className="text-sm font-medium">{assignee.displayName}</p>
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-[calc(100vh-450px)] text-center">
+                  <User className="h-16 w-16 text-muted-foreground" />
+                  <h3 className="mt-4 text-lg font-semibold">No Assignees Found</h3>
+                  <p className="mt-2 text-sm text-muted-foreground">Could not find any users with assigned tickets in the '{jiraProjectKey}' project.</p>
+                </div>
+              )}
+            </div>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Submit a Written Standup Update</CardTitle>
+                <CardDescription>If you prefer to type, you can submit your standup notes here.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleAsyncSubmit} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="space-y-2 sm:col-span-1">
+                      <Label htmlFor="async-name">Your Name</Label>
+                      <Input 
+                        id="async-name"
+                        placeholder="Enter your name"
+                        value={asyncUpdateName}
+                        onChange={(e) => setAsyncUpdateName(e.target.value)}
+                        disabled={isSubmittingAsync}
+                      />
+                    </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="async-update">Your Update</Label>
+                      <Textarea 
+                        id="async-update"
+                        placeholder="What did you do yesterday? What are you doing today? Any blockers?"
+                        value={asyncUpdateText}
+                        onChange={(e) => setAsyncUpdateText(e.target.value)}
+                        rows={3}
+                        disabled={isSubmittingAsync}
+                      />
+                    </div>
+                  </div>
+                  <Button type="submit" className="w-full sm:w-auto" disabled={isSubmittingAsync}>
+                    {isSubmittingAsync ? (
+                      <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Submitting...</>
+                    ) : (
+                      'Submit Update'
+                    )}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
         </div>
     );
   }
@@ -461,13 +556,13 @@ export default function StandupPage() {
               </Link>
             </Button>
             <h1 className="text-xl font-bold tracking-tight">
-              {scrumState === 'idle' ? 'Jira Assignees' : 'Daily Scrum'}
+              {scrumState === 'idle' ? 'Daily Standup' : 'Live Standup Agent'}
             </h1>
           </div>
           {scrumState === 'idle' && (
             <Button onClick={startStandup} disabled={isLoadingAssignees || assignees.length === 0}>
                 <Play className="mr-2" />
-                Start Scrum
+                Start Live Standup
             </Button>
           )}
         </div>
@@ -479,4 +574,3 @@ export default function StandupPage() {
     </div>
   );
 }
-
