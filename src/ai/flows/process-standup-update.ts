@@ -11,11 +11,18 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
+import { getJiraAssignees } from './get-jira-assignees';
+import type { GetJiraAssigneesInput } from './get-jira-assignees';
 
 // Schemas
 const ProcessStandupUpdateInputSchema = z.object({
   participantName: z.string().describe('The name of the person giving the update.'),
   updateText: z.string().describe("The user's spoken standup update."),
+  // Add Jira credentials to the input so we can use them in the tool
+  jiraProjectKey: z.string(),
+  jiraUrl: z.string(),
+  jiraEmail: z.string(),
+  jiraApiToken: z.string(),
 });
 export type ProcessStandupUpdateInput = z.infer<typeof ProcessStandupUpdateInputSchema>;
 
@@ -28,24 +35,47 @@ const ProcessStandupUpdateOutputSchema = z.object({
 export type ProcessStandupUpdateOutput = z.infer<typeof ProcessStandupUpdateOutputSchema>;
 
 
+// Tool to get a list of assignees to provide context to the LLM
+const getJiraAssigneesTool = ai.defineTool(
+    {
+        name: 'getJiraProjectAssignees',
+        description: 'Gets a list of all unique user display names who are assigned to tickets in a given Jira project.',
+        inputSchema: GetJiraAssigneesInputSchema,
+        outputSchema: z.object({
+            assigneeNames: z.array(z.string()),
+        }),
+    },
+    async (input) => {
+        const result = await getJiraAssignees(input);
+        if (result.error) {
+            return { assigneeNames: [] };
+        }
+        return { assigneeNames: result.assignees.map(a => a.displayName) };
+    }
+);
+
+
 const standupSummaryPrompt = ai.definePrompt({
     name: 'standupSummaryPrompt',
-    input: { schema: z.object({ updateText: z.string() }) },
+    tools: [getJiraAssigneesTool],
+    input: { schema: z.object({ updateText: z.string(), jiraProjectKey: z.string(), jiraUrl: z.string(), jiraEmail: z.string(), jiraApiToken: z.string() }) },
     output: { schema: z.object({
         update: z.string(),
         blocker: z.string(),
         mentionedKeys: z.array(z.string()).optional(),
     })},
-    prompt: `You are an expert at summarizing daily standup meetings.
+    prompt: `You are an expert at summarizing daily standup meetings and identifying Jira tickets.
     Analyze the following transcript from a team member.
 
     Transcript:
     "{{{updateText}}}"
 
     **Your Task:**
-    1.  Create a concise summary of their update (what they did, what they are doing).
-    2.  Identify any blockers or impediments they mentioned. If they don't mention any, explicitly state 'None'.
-    3.  Extract any Jira issue keys mentioned in the text. A Jira key is typically one or more uppercase letters, a hyphen, and a number (e.g., PHOENIX-123, RIT-5, JIRA-999). Return these as a list of strings. If none are found, return an empty list or omit the field.
+    1.  First, use the 'getJiraProjectAssignees' tool to get a list of all team members in the project. This will help you identify when a user mentions a ticket assigned to a person.
+    2.  Create a concise summary of their update (what they did, what they are doing).
+    3.  Identify any blockers or impediments they mentioned. If they don't mention any, explicitly state 'None'.
+    4.  Extract any Jira issue keys. A Jira key is typically one or more uppercase letters, a hyphen, and a number (e.g., PHOENIX-123, RIT-5).
+    5.  **Crucially, if the user mentions a ticket informally (e.g., "the LLM ticket", "Ritik's task"), do your best to infer the most likely Jira key.** For example, if the project key is 'RIT' and the user says "the LLM ticket", you should infer the key might be 'RIT-LLM' or search for a ticket with 'LLM' in its summary if possible. If no key can be confidently inferred, do not invent one.
     `,
 });
 
@@ -60,7 +90,7 @@ const processStandupUpdateFlow = ai.defineFlow(
     
     // Step 1: Call the AI to get a structured summary
     try {
-        const { output } = await standupSummaryPrompt({ updateText: input.updateText });
+        const { output } = await standupSummaryPrompt(input);
         
         if (!output) {
             throw new Error("AI did not return a valid summary.");

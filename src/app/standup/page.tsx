@@ -144,6 +144,10 @@ export default function StandupPage() {
             const aiResult = await processStandupUpdate({
                 participantName: currentParticipant,
                 updateText: transcript,
+                jiraProjectKey,
+                jiraUrl,
+                jiraEmail,
+                jiraApiToken,
             });
 
             const sheetResult = await addStandupUpdateToSheet({
@@ -215,7 +219,7 @@ export default function StandupPage() {
             }
         });
     }
-  }, [currentParticipant, toast, currentUserIndex, participants, playAudio, fetchSummary, typedUpdate, scrumState, jiraUrl, jiraEmail, jiraApiToken]);
+  }, [currentParticipant, toast, currentUserIndex, participants, playAudio, fetchSummary, typedUpdate, scrumState, jiraUrl, jiraEmail, jiraApiToken, jiraProjectKey]);
 
    
   const handleTypedSubmit = useCallback(() => {
@@ -227,9 +231,12 @@ export default function StandupPage() {
   }, [scrumState, handleNextPerson]);
 
   useEffect(() => {
+    let timeoutId: NodeJS.Timeout;
     if (timeLeft === 0) {
-      handleTypedSubmit();
+      // Use a timeout to avoid React state update issues in the same render cycle
+      timeoutId = setTimeout(() => handleTypedSubmit(), 0);
     }
+    return () => clearTimeout(timeoutId);
   }, [timeLeft, handleTypedSubmit]);
 
   useEffect(() => {
@@ -285,7 +292,7 @@ export default function StandupPage() {
             }
         };
     }
-  }, [toast, handleTypedSubmit]);
+  }, [toast, handleTypedSubmit, scrumState]);
   
   useEffect(() => {
     if (scrumState === 'listening' && recognitionRef.current) {
@@ -306,6 +313,10 @@ export default function StandupPage() {
       const aiResult = await processStandupUpdate({
         participantName: asyncUpdateName,
         updateText: asyncUpdateText,
+        jiraProjectKey,
+        jiraUrl,
+        jiraEmail,
+        jiraApiToken,
       });
 
       const sheetResult = await addStandupUpdateToSheet({
