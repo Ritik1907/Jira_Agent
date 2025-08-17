@@ -18,6 +18,7 @@ const StandupEntrySchema = z.object({
   name: z.string(),
   update: z.string(),
   blocker: z.string(),
+  mentionedKeys: z.string().optional(),
 });
 export type StandupEntry = z.infer<typeof StandupEntrySchema>;
 

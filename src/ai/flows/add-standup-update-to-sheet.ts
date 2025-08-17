@@ -18,6 +18,7 @@ const AddStandupUpdateToSheetInputSchema = z.object({
   name: z.string().describe('The name of the participant.'),
   update: z.string().describe('The summary of their update.'),
   blocker: z.string().describe("Any blockers they mentioned. Should be 'None' if no blockers are mentioned."),
+  mentionedKeys: z.array(z.string()).optional().describe('A list of any Jira issue keys (e.g., "PROJ-123") mentioned in the transcript.'),
 });
 export type AddStandupUpdateToSheetInput = z.infer<typeof AddStandupUpdateToSheetInputSchema>;
 
@@ -55,6 +56,7 @@ const addStandupUpdateToSheetFlow = ai.defineFlow(
           name: input.name,
           update: input.update,
           blocker: input.blocker,
+          mentionedKeys: input.mentionedKeys ? input.mentionedKeys.join(', ') : '',
         }),
         redirect: 'follow', 
       });

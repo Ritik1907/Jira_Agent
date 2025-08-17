@@ -35,6 +35,7 @@ interface ProcessedUpdate {
     update: string;
     blocker: string;
     transcription: string;
+    mentionedKeys?: string[];
     mentionedIssues?: JiraIssue[];
 }
 
@@ -205,27 +206,12 @@ export default function StandupPage() {
           updateText: transcript,
         });
 
-        let mentionedIssues: JiraIssue[] = [];
-        if (structuredResult.mentionedKeys && structuredResult.mentionedKeys.length > 0) {
-            const issuesResult = await searchJira({
-                jql: `issueKey in (${structuredResult.mentionedKeys.join(',')})`,
-                jiraUrl,
-                jiraEmail,
-                jiraApiToken,
-            });
-            if (!('error' in issuesResult)) {
-                mentionedIssues = issuesResult;
-            }
-        }
-        
-        const finalUpdate = { ...structuredResult, mentionedIssues };
-        setProcessedUpdates(prev => [...prev, finalUpdate]);
-
-        // NOW, send the structured data to the sheet
+        // Send the structured data to the sheet first
         const sheetResult = await addStandupUpdateToSheet({
             name: structuredResult.participantName,
             update: structuredResult.update,
             blocker: structuredResult.blocker,
+            mentionedKeys: structuredResult.mentionedKeys,
         });
 
         if (sheetResult.success) {
@@ -241,6 +227,22 @@ export default function StandupPage() {
                 variant: 'destructive',
             });
         }
+
+        let mentionedIssues: JiraIssue[] = [];
+        if (structuredResult.mentionedKeys && structuredResult.mentionedKeys.length > 0) {
+            const issuesResult = await searchJira({
+                jql: `issueKey in (${structuredResult.mentionedKeys.join(',')})`,
+                jiraUrl,
+                jiraEmail,
+                jiraApiToken,
+            });
+            if (!('error' in issuesResult)) {
+                mentionedIssues = issuesResult;
+            }
+        }
+        
+        const finalUpdate = { ...structuredResult, mentionedIssues };
+        setProcessedUpdates(prev => [...prev, finalUpdate]);
       }
     } catch (e) {
       const error = e instanceof Error ? e.message : 'An unknown error occurred.';
@@ -293,6 +295,7 @@ export default function StandupPage() {
         name: structuredResult.participantName,
         update: structuredResult.update,
         blocker: structuredResult.blocker,
+        mentionedKeys: structuredResult.mentionedKeys,
       });
 
       if (sheetResult.success) {
@@ -625,7 +628,7 @@ export default function StandupPage() {
               </CardContent>
             </Card>
 
-            <StandupSummary data={summaryData} isLoading={isLoadingSummary} />
+            <StandupSummary data={summaryData} isLoading={isLoadingSummary} jiraUrl={jiraUrl} />
         </div>
     );
   }

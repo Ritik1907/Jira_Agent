@@ -8,14 +8,15 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { StandupEntry } from '@/ai/flows/get-standup-summary';
-import { AlertTriangle, ListCollapse } from 'lucide-react';
+import { AlertTriangle, ListCollapse, Ticket } from 'lucide-react';
 
 interface StandupSummaryProps {
   data: StandupEntry[];
   isLoading: boolean;
+  jiraUrl: string;
 }
 
-export function StandupSummary({ data, isLoading }: StandupSummaryProps) {
+export function StandupSummary({ data, isLoading, jiraUrl }: StandupSummaryProps) {
   const renderContent = () => {
     if (isLoading) {
       return (
@@ -53,6 +54,7 @@ export function StandupSummary({ data, isLoading }: StandupSummaryProps) {
               <TableHead className="w-[150px]">Name</TableHead>
               <TableHead>Update</TableHead>
               <TableHead className="w-[150px]">Blocker</TableHead>
+              <TableHead className="w-[150px]">Jira Tickets</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -69,6 +71,27 @@ export function StandupSummary({ data, isLoading }: StandupSummaryProps) {
                       <AlertTriangle className="h-3 w-3" />
                       {entry.blocker}
                     </Badge>
+                  )}
+                </TableCell>
+                <TableCell>
+                  {entry.mentionedKeys ? (
+                    <div className="flex flex-wrap gap-1">
+                      {entry.mentionedKeys.split(',').map(key => key.trim()).filter(Boolean).map(key => (
+                        <a 
+                          key={key}
+                          href={`${jiraUrl}/browse/${key}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <Badge variant="outline" className="hover:bg-accent">
+                            <Ticket className="h-3 w-3 mr-1"/>
+                            {key}
+                          </Badge>
+                        </a>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">None</span>
                   )}
                 </TableCell>
               </TableRow>
