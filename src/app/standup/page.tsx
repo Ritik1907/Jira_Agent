@@ -194,14 +194,7 @@ export default function StandupPage() {
       }
   }, [currentParticipant, toast, currentUserIndex, participants, playAudio, fetchSummary, typedUpdate, scrumState]);
 
-   const startListening = useCallback(() => {
-    if (recognitionRef.current && scrumState !== 'listening') {
-      setTypedUpdate('');
-      recognitionRef.current.start();
-      setScrumState('listening');
-    }
-  }, [scrumState]);
-  
+   
   const handleTypedSubmit = useCallback(() => {
     if (scrumState !== 'listening') return;
     if (recognitionRef.current) {
@@ -245,10 +238,11 @@ export default function StandupPage() {
 
 
   useEffect(() => {
-    if (scrumState === 'listening') {
-        startListening();
+    if (scrumState === 'listening' && recognitionRef.current) {
+        setTypedUpdate('');
+        recognitionRef.current.start();
     }
-  }, [scrumState, startListening]);
+  }, [scrumState]);
   
   const handleAsyncSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -328,7 +322,7 @@ export default function StandupPage() {
               }
           };
       }
-  }, [toast, handleTypedSubmit]);
+  }, [toast, handleTypedSubmit, scrumState]);
 
 
   const startStandup = async () => {
