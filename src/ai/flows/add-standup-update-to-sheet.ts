@@ -56,26 +56,16 @@ const addStandupUpdateToSheetFlow = ai.defineFlow(
           update: input.update,
           blocker: input.blocker,
         }),
-        // Google Apps Script can sometimes be slow to respond, but for a "fire and forget" webhook, we don't need a complex redirect/caching strategy.
         redirect: 'follow', 
       });
 
       if (response.ok) {
-        // It's common for Apps Script webhooks to return a redirect, even on success.
-        // The final response after the redirect is what we check.
-        // A successful post to the script often returns a simple JSON success message.
-        const result = await response.json();
-        if (result.status === 'success') {
-          return {
+        // A successful webhook call might return a simple 200 OK with non-JSON text.
+        // We will treat any successful (2xx) response as a success.
+        return {
             success: true,
             message: `Successfully added update for ${input.name} to the Google Sheet.`,
-          };
-        } else {
-           return {
-            success: false,
-            message: `Apps Script reported an error: ${result.message}`,
-          };
-        }
+        };
       } else {
         const errorText = await response.text();
         return {
