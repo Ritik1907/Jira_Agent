@@ -55,8 +55,8 @@ const getJiraAssigneesTool = ai.defineTool(
     },
     async (input) => {
         const result = await getJiraAssignees(input);
-        if (result.error) {
-            return { assigneeNames: [] };
+        if (result.error || result.assignees.length === 0) {
+            return { assigneeNames: ['No assignees found in this project.'] };
         }
         return { assigneeNames: result.assignees.map(a => a.displayName) };
     }
@@ -79,11 +79,11 @@ const standupSummaryPrompt = ai.definePrompt({
     "{{{updateText}}}"
 
     **Your Task:**
-    1.  First, use the 'getJiraProjectAssignees' tool to get a list of all team members in the project. This will help you identify when a user mentions a ticket assigned to a person.
+    1.  First, use the 'getJiraProjectAssignees' tool to get a list of all team members in the project. This will help you identify when a user mentions a ticket assigned to a person. If the tool returns no assignees, proceed with the summary anyway.
     2.  Create a concise summary of their update (what they did, what they are doing).
     3.  Identify any blockers or impediments they mentioned. If they don't mention any, explicitly state 'None'.
-    4.  Extract any Jira issue keys. A Jira key is typically one or more uppercase letters, a hyphen, and a number (e.g., PHOENIX-123, RIT-5).
-    5.  **Crucially, if the user mentions a ticket informally (e.g., "the LLM ticket", "Ritik's task"), do your best to infer the most likely Jira key.** For example, if the project key is 'RIT' and the user says "the LLM ticket", you should infer the key might be 'RIT-LLM' or search for a ticket with 'LLM' in its summary if possible. If no key can be confidently inferred, do not invent one.
+    4.  Extract any Jira issue keys. A Jira key is typically one or more uppercase letters, a hyphen, and a number (e.g., PHOENIX-123, SCRUM-5).
+    5.  **Crucially, if the user mentions a ticket informally (e.g., "the LLM ticket", "Ritik's task"), do your best to infer the most likely Jira key.** For example, if the project key is 'SCRUM' and the user says "the LLM ticket", you should infer the key might be 'SCRUM-LLM' or search for a ticket with 'LLM' in its summary if possible. If no key can be confidently inferred, do not invent one.
     `,
 });
 
@@ -101,7 +101,7 @@ const processStandupUpdateFlow = ai.defineFlow(
         const { output } = await standupSummaryPrompt(input);
         
         if (!output) {
-            throw new Error("AI did not return a valid summary.");
+            throw new Error("AI did not return a valid summary. The model response was null.");
         }
 
         return {
