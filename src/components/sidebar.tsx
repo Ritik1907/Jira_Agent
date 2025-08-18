@@ -68,10 +68,10 @@ export function Sidebar({
           />
         </div>
          <div className="space-y-2">
-          <Label htmlFor="jira-project-key">Standup Project Key</Label>
+          <Label htmlFor="jira-project-key">Default Project Key</Label>
           <Input
             id="jira-project-key"
-            placeholder="e.g. PHOENIX"
+            placeholder="e.g., PROJ, TEST"
             value={jiraProjectKey}
             onChange={(e) => setJiraProjectKey(e.target.value)}
           />

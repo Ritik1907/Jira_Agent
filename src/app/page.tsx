@@ -28,7 +28,7 @@ export default function Home() {
   const [jiraUrl, setJiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
   const [jiraEmail, setJiraEmail] = useLocalStorage('jiraEmail', '');
   const [jiraApiToken, setJiraApiToken] = useLocalStorage('jiraApiToken', '');
-  const [jiraProjectKey, setJiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
+  const [jiraProjectKey, setJiraProjectKey] = useLocalStorage('jiraProjectKey', 'PROJ');
   const [history, setHistory] = useLocalStorage<Query[]>('jqlHistory', []);
   const [favorites, setFavorites] = useLocalStorage<Query[]>('jqlFavorites', []);
   const [isCreateTicketDialogOpen, setIsCreateTicketDialogOpen] = useState(false);

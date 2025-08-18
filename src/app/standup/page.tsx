@@ -41,7 +41,7 @@ export default function StandupPage() {
   const [jiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
   const [jiraEmail] = useLocalStorage('jiraEmail', '');
   const [jiraApiToken] = useLocalStorage('jiraApiToken', '');
-  const [jiraProjectKey] = useLocalStorage('jiraProjectKey', 'RIT');
+  const [jiraProjectKey] = useLocalStorage('jiraProjectKey', 'PROJ');
   const [isMounted, setIsMounted] = useState(false);
 
   const [assignees, setAssignees] = useState<JiraAssignee[]>([]);
@@ -231,12 +231,9 @@ export default function StandupPage() {
   }, [scrumState, handleNextPerson]);
 
   useEffect(() => {
-    let timeoutId: NodeJS.Timeout;
     if (timeLeft === 0) {
-      // Use a timeout to avoid React state update issues in the same render cycle
-      timeoutId = setTimeout(() => handleTypedSubmit(), 0);
+        handleTypedSubmit();
     }
-    return () => clearTimeout(timeoutId);
   }, [timeLeft, handleTypedSubmit]);
 
   useEffect(() => {
