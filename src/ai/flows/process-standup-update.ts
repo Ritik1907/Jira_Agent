@@ -115,10 +115,10 @@ const processStandupUpdateFlow = ai.defineFlow(
         const errorMessage = e instanceof Error ? e.message : 'An unknown error occurred.';
         console.error("Standup processing error:", errorMessage);
         
-        // Return a structured error response instead of crashing
+        // Fallback to a non-AI-processed update if the model fails
         return {
             participantName: input.participantName,
-            update: `(AI summary failed: ${errorMessage})`,
+            update: `(AI summary failed: ${errorMessage}) ${input.updateText}`, // Include the raw text
             blocker: 'Unknown',
             mentionedKeys: [],
         };

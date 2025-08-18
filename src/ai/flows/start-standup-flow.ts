@@ -93,12 +93,12 @@ const standupConductorFlow = ai.defineFlow(
     let welcomeText = `Hello team, let's start the standup. Kicking off with ${firstUser}. What did you do yesterday, what are you doing today, and are there any blockers?`;
 
     try {
-        const prompt = `You are an efficient standup meeting facilitator. 
-        Your tone is friendly but direct.
-        Start the meeting by welcoming the team and then prompt the first person for their update.
-        The prompt should ask what they did, what they plan to do next, and if they have blockers.
+        const prompt = `You are an efficient and friendly standup meeting facilitator. 
+        Your tone is welcoming and energetic.
+        Start the meeting by greeting the team and then prompt the first person for their update.
+        The prompt should ask what they did, what they plan to do next, and if they have any blockers.
         
-        The first person to give an update is {{firstUser}}.`;
+        The first person to give their update is {{firstUser}}.`;
 
         const { text: generatedText } = await ai.generate({
             prompt: prompt,
@@ -106,7 +106,7 @@ const standupConductorFlow = ai.defineFlow(
             context: {
                 firstUser,
             },
-            config: { temperature: 0.5 },
+            config: { temperature: 0.7 },
         });
 
         if (generatedText) {
