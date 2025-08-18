@@ -41,7 +41,7 @@ export default function StandupPage() {
   const [jiraUrl] = useLocalStorage('jiraUrl', 'https://rittest.atlassian.net');
   const [jiraEmail] = useLocalStorage('jiraEmail', '');
   const [jiraApiToken] = useLocalStorage('jiraApiToken', '');
-  const [jiraProjectKey] = useLocalStorage('jiraProjectKey', 'PROJ');
+  const [jiraProjectKey] = useLocalStorage('jiraProjectKey', 'SCRUM');
   const [isMounted, setIsMounted] = useState(false);
 
   const [assignees, setAssignees] = useState<JiraAssignee[]>([]);
