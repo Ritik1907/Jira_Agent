@@ -1,0 +1,82 @@
+{
+  "node": {
+    "40741b581145368cd83726c37795a3ce61d0e90e18": {
+      "workers": {
+        "app/standup/page": {
+          "moduleId": "[project]/.next-internal/server/app/standup/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/ai/flows/get-jira-assignees.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE1 => \"[project]/src/ai/flows/start-standup-flow.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE2 => \"[project]/src/ai/flows/text-to-speech.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE3 => \"[project]/src/ai/flows/add-standup-update-to-sheet.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE4 => \"[project]/src/ai/flows/get-standup-summary.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE5 => \"[project]/src/ai/flows/process-standup-update.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE6 => \"[project]/src/lib/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "layer": {
+        "app/standup/page": "action-browser"
+      }
+    },
+    "40ef4c33d27a3efed516b38256ff74e19e58ebda32": {
+      "workers": {
+        "app/standup/page": {
+          "moduleId": "[project]/.next-internal/server/app/standup/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/ai/flows/get-jira-assignees.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE1 => \"[project]/src/ai/flows/start-standup-flow.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE2 => \"[project]/src/ai/flows/text-to-speech.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE3 => \"[project]/src/ai/flows/add-standup-update-to-sheet.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE4 => \"[project]/src/ai/flows/get-standup-summary.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE5 => \"[project]/src/ai/flows/process-standup-update.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE6 => \"[project]/src/lib/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "layer": {
+        "app/standup/page": "action-browser"
+      }
+    },
+    "40a3980f33a4dfac60f5dd9ef5217430bb00abc458": {
+      "workers": {
+        "app/standup/page": {
+          "moduleId": "[project]/.next-internal/server/app/standup/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/ai/flows/get-jira-assignees.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE1 => \"[project]/src/ai/flows/start-standup-flow.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE2 => \"[project]/src/ai/flows/text-to-speech.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE3 => \"[project]/src/ai/flows/add-standup-update-to-sheet.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE4 => \"[project]/src/ai/flows/get-standup-summary.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE5 => \"[project]/src/ai/flows/process-standup-update.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE6 => \"[project]/src/lib/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "layer": {
+        "app/standup/page": "action-browser"
+      }
+    },
+    "40fb7a6f89d15be2f5ab186f90abd24dc3cc979d98": {
+      "workers": {
+        "app/standup/page": {
+          "moduleId": "[project]/.next-internal/server/app/standup/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/ai/flows/get-jira-assignees.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE1 => \"[project]/src/ai/flows/start-standup-flow.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE2 => \"[project]/src/ai/flows/text-to-speech.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE3 => \"[project]/src/ai/flows/add-standup-update-to-sheet.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE4 => \"[project]/src/ai/flows/get-standup-summary.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE5 => \"[project]/src/ai/flows/process-standup-update.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE6 => \"[project]/src/lib/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "layer": {
+        "app/standup/page": "action-browser"
+      }
+    },
+    "00f22d31375188dd9e26039928ad84cecfcd7cb8ab": {
+      "workers": {
+        "app/standup/page": {
+          "moduleId": "[project]/.next-internal/server/app/standup/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/ai/flows/get-jira-assignees.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE1 => \"[project]/src/ai/flows/start-standup-flow.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE2 => \"[project]/src/ai/flows/text-to-speech.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE3 => \"[project]/src/ai/flows/add-standup-update-to-sheet.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE4 => \"[project]/src/ai/flows/get-standup-summary.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE5 => \"[project]/src/ai/flows/process-standup-update.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE6 => \"[project]/src/lib/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "layer": {
+        "app/standup/page": "action-browser"
+      }
+    },
+    "40a25c5c3c2ef39d13aa8349f7b3e7500e4c84b3a7": {
+      "workers": {
+        "app/standup/page": {
+          "moduleId": "[project]/.next-internal/server/app/standup/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/ai/flows/get-jira-assignees.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE1 => \"[project]/src/ai/flows/start-standup-flow.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE2 => \"[project]/src/ai/flows/text-to-speech.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE3 => \"[project]/src/ai/flows/add-standup-update-to-sheet.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE4 => \"[project]/src/ai/flows/get-standup-summary.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE5 => \"[project]/src/ai/flows/process-standup-update.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE6 => \"[project]/src/lib/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "layer": {
+        "app/standup/page": "action-browser"
+      }
+    },
+    "40ec0beba7711a62b5daeaa09e52f3eed5d240b984": {
+      "workers": {
+        "app/standup/page": {
+          "moduleId": "[project]/.next-internal/server/app/standup/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/ai/flows/get-jira-assignees.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE1 => \"[project]/src/ai/flows/start-standup-flow.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE2 => \"[project]/src/ai/flows/text-to-speech.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE3 => \"[project]/src/ai/flows/add-standup-update-to-sheet.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE4 => \"[project]/src/ai/flows/get-standup-summary.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE5 => \"[project]/src/ai/flows/process-standup-update.ts [app-rsc] (ecmascript)\", ACTIONS_MODULE6 => \"[project]/src/lib/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "layer": {
+        "app/standup/page": "action-browser"
+      }
+    }
+  },
+  "edge": {}
+}
